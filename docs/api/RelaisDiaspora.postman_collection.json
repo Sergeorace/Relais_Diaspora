@@ -1,0 +1,88 @@
+{
+  "info": {
+    "name": "Relais Diaspora API v1",
+    "description": "Collection officielle Postman pour tester l'API Relais Diaspora (Auth, 4 types de demandes, Offres, Missions, Chat & Détection, LiveKit, Séquestre & Webhooks).",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    { "key": "baseUrl", "value": "http://localhost/api/v1" },
+    { "key": "tokenClient", "value": "" },
+    { "key": "tokenIntervenant", "value": "" },
+    { "key": "tokenResponsable", "value": "" }
+  ],
+  "item": [
+    {
+      "name": "1. Auth - Login Client (Akouvi)",
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "url": "{{baseUrl}}/auth/login",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"email\": \"akouvi.montreal@example.test\",\n  \"password\": \"Diaspora@2026!\"\n}"
+        }
+      }
+    },
+    {
+      "name": "2. Demandes - Créer une Course",
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Content-Type", "value": "application/json" },
+          { "key": "Authorization", "value": "Bearer {{tokenClient}}" }
+        ],
+        "url": "{{baseUrl}}/requests",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"type\": \"course\",\n  \"title\": \"Provisions du mois pour maman à Tokoin\",\n  \"description\": \"Achat de riz, huile, tomates et lait selon liste\",\n  \"public_zone\": \"Tokoin Ramco, Lomé\",\n  \"budget_max_xof\": 45000,\n  \"deadline_at\": \"2026-12-06T18:00:00Z\",\n  \"details\": {\n    \"items\": [\"Sac de riz 25kg\", \"Huile végétale 5L\", \"Lait concentré x6\"],\n    \"delivery_zone\": \"Tokoin\"\n  }\n}"
+        }
+      }
+    },
+    {
+      "name": "3. Offres - Proposer une Offre (Koffi)",
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Content-Type", "value": "application/json" },
+          { "key": "Authorization", "value": "Bearer {{tokenIntervenant}}" }
+        ],
+        "url": "{{baseUrl}}/requests/1/offers",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"amount_xof\": 42000,\n  \"estimated_delay_hours\": 6,\n  \"proposal_note\": \"Disponible dès cet après-midi avec reçu détaillé\"\n}"
+        }
+      }
+    },
+    {
+      "name": "4. Chat - Tester Blocage Contact Déguisé",
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Content-Type", "value": "application/json" },
+          { "key": "Authorization", "value": "Bearer {{tokenIntervenant}}" }
+        ],
+        "url": "{{baseUrl}}/missions/1/messages",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"body\": \"Écris-moi sur mon WhatsApp au 9O.l2.34.56 pour s'arranger\"\n}"
+        }
+      }
+    },
+    {
+      "name": "5. Paiement - Initier Séquestre (Idempotent)",
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Content-Type", "value": "application/json" },
+          { "key": "Authorization", "value": "Bearer {{tokenClient}}" },
+          { "key": "Idempotency-Key", "value": "demo-idem-0001" }
+        ],
+        "url": "{{baseUrl}}/payments",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"mission_id\": 1\n}"
+        }
+      }
+    }
+  ]
+}
