@@ -1,0 +1,38 @@
+# Environment & Secrets (NEVER commit real secrets)
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# Dependencies
+/backend/vendor/
+/frontend/node_modules/
+/nlp-service/.venv/
+/nlp-service/__pycache__/
+*.pyc
+
+# Build artifacts
+/backend/public/build/
+/backend/public/hot
+/backend/storage/*.key
+/backend/storage/app/private/*
+!/backend/storage/app/private/.gitkeep
+/backend/storage/logs/*.log
+/backend/bootstrap/cache/*.php
+/frontend/dist/
+/frontend/dev-dist/
+
+# Tests & QA reports
+/backend/.phpunit.result.cache
+/backend/.phpunit.cache/
+/frontend/coverage/
+/frontend/playwright-report/
+/frontend/test-results/
+/reports/*.tmp*
+
+# IDE & OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
