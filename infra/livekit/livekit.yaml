@@ -1,0 +1,11 @@
+port: 7880
+rtc:
+  tcp_port: 7881
+  port_range_start: 50000
+  port_range_end: 50020
+  use_external_ip: false
+keys:
+  devkey: change_me_livekit_secret_min_32_chars_long
+logging:
+  level: info
+# Aucun enregistrement audio/video active (protection vie privee)

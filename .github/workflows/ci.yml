@@ -1,0 +1,98 @@
+name: CI/CD Relais Diaspora
+
+on:
+  push:
+    branches: [ main, "feat/**" ]
+  pull_request:
+    branches: [ main ]
+
+jobs:
+  secret-scan:
+    name: Analyse Secrets (gitleaks)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  backend-qa:
+    name: API Laravel (Pint, Larastan, Pest)
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:18-alpine
+        env:
+          POSTGRES_DB: relais_test
+          POSTGRES_USER: relais_app
+          POSTGRES_PASSWORD: test_password
+        ports: ["5432:5432"]
+        options: --health-cmd pg_isready --health-interval 5s --health-retries 5
+      redis:
+        image: redis:7-alpine
+        ports: ["6379:6379"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.4"
+          extensions: pdo_pgsql, gd, redis
+      - name: Installer dependances PHP
+        working-directory: backend
+        run: composer install --no-interaction --prefer-dist
+      - name: Pint (Style PSR-12)
+        working-directory: backend
+        run: ./vendor/bin/pint --test
+      - name: Larastan (Analyse statique)
+        working-directory: backend
+        run: ./vendor/bin/phpstan analyse --memory-limit=512M
+      - name: Pest (Tests unitaires & API)
+        working-directory: backend
+        env:
+          APP_ENV: testing
+          DB_CONNECTION: pgsql
+          DB_HOST: 127.0.0.1
+          DB_DATABASE: relais_test
+          DB_USERNAME: relais_app
+          DB_PASSWORD: test_password
+        run: ./vendor/bin/pest
+
+  frontend-qa:
+    name: PWA React (ESLint, TypeScript, Vitest, Build)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Installer dependances Node
+        working-directory: frontend
+        run: npm ci
+      - name: Verification TypeScript & ESLint
+        working-directory: frontend
+        run: npm run lint && npm run typecheck
+      - name: Vitest (Tests unitaires UI)
+        working-directory: frontend
+        run: npm run test
+      - name: Build PWA Vite
+        working-directory: frontend
+        run: npm run build
+
+  container-security:
+    name: Docker Build & Scan Trivy
+    needs: [secret-scan, backend-qa, frontend-qa]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build Docker images
+        run: docker compose build
+      - name: Scan vulnerabilites Trivy (Image API)
+        uses: aquasecurity/trivy-action@0.28.0
+        with:
+          image-ref: "relais-diaspora-api:latest"
+          severity: "CRITICAL,HIGH"
+          exit-code: "0"
