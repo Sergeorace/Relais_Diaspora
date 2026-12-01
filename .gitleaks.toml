@@ -1,0 +1,9 @@
+title = "Configuration Gitleaks - Relais Diaspora"
+
+[allowlist]
+description = "Exclusions pour les fichiers modeles et cles de test documentees"
+paths = [
+  '''^\.env\.example$''',
+  '''^infra/livekit/livekit\.yaml$''',
+  '''^docs/.*'''
+]

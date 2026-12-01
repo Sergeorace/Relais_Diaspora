@@ -1,0 +1,223 @@
+services:
+  # ============================================================================
+  # RESEAU EDGE : Seuls WAF et LiveKit publient des ports vers l'hote
+  # ============================================================================
+  waf:
+    image: owasp/modsecurity-crs:4.25-lts-nginx
+    container_name: relais_waf
+    ports:
+      - "80:8080"
+    environment:
+      BACKEND: http://nginx:8080
+      MODSEC_RULE_ENGINE: ${MODSEC_RULE_ENGINE:-On}
+      PARANOIA: ${PARANOIA:-1}
+      ANOMALY_INBOUND: 5
+      ANOMALY_OUTBOUND: 4
+      PORT: 8080
+    volumes:
+      - ./infra/waf/crs-exclusions.conf:/etc/modsecurity.d/owasp-crs/rules/RESPONSE-999-EXCLUSION-RULES-AFTER-CRS.conf:ro
+    depends_on:
+      nginx:
+        condition: service_healthy
+    networks:
+      - edge
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8080/healthz || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+
+  livekit:
+    image: livekit/livekit-server:v1.8
+    container_name: relais_livekit
+    command: --config /etc/livekit.yaml --dev
+    ports:
+      - "7880:7880"
+      - "7881:7881"
+      - "50000-50020:50000-50020/udp"
+    volumes:
+      - ./infra/livekit/livekit.yaml:/etc/livekit.yaml:ro
+    networks:
+      - edge
+      - app
+    restart: unless-stopped
+
+  # ============================================================================
+  # PASSERELLE EDGE <-> APP : Nginx (SPA PWA + /api/v1 + Reverb WS + Swagger)
+  # ============================================================================
+  nginx:
+    build:
+      context: .
+      dockerfile: infra/nginx/Dockerfile
+    container_name: relais_nginx
+    volumes:
+      - ./docs/api:/usr/share/nginx/html/docs-spec:ro
+      - backend_public:/var/www/html/public:ro
+    depends_on:
+      api:
+        condition: service_healthy
+    networks:
+      - edge
+      - app
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8080/healthz || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # ============================================================================
+  # RESEAU APP : API Laravel 13 (PHP 8.4), Reverb, Worker, Simulateur, NLP
+  # ============================================================================
+  api:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: relais_api
+    user: "10001:10001"
+    env_file:
+      - .env
+    volumes:
+      - private_files:/var/www/html/storage/app/private
+      - backend_public:/var/www/html/public
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    networks:
+      - app
+      - data
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD-SHELL", "php -r \"exit(@fsockopen('127.0.0.1', 9000) ? 0 : 1);\""]
+      interval: 10s
+      timeout: 5s
+      retries: 8
+
+  reverb:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: relais_reverb
+    user: "10001:10001"
+    command: ["php", "artisan", "reverb:start", "--host=0.0.0.0", "--port=8080"]
+    env_file:
+      - .env
+    depends_on:
+      api:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    networks:
+      - app
+      - data
+    restart: unless-stopped
+
+  worker:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: relais_worker
+    user: "10001:10001"
+    command: ["php", "artisan", "queue:work", "redis", "--tries=3", "--timeout=60"]
+    env_file:
+      - .env
+    volumes:
+      - private_files:/var/www/html/storage/app/private
+    depends_on:
+      api:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    networks:
+      - app
+      - data
+    restart: unless-stopped
+
+  simulator:
+    build:
+      context: ./simulator
+      dockerfile: Dockerfile
+    container_name: relais_psp_simulator
+    user: "10002:10002"
+    environment:
+      PORT: 8090
+      API_WEBHOOK_URL: http://nginx:8080/api/v1/webhooks/psp
+      PSP_WEBHOOK_SECRET: ${PSP_WEBHOOK_SECRET:-change_me_psp_hmac_secret}
+    networks:
+      - app
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8090/health || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+
+  nlp-service:
+    build:
+      context: ./nlp-service
+      dockerfile: Dockerfile
+    container_name: relais_nlp_classifier
+    user: "10003:10003"
+    networks:
+      - app
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD-SHELL", "python -c \"import urllib.request; urllib.request.urlopen('http://127.0.0.1:8001/health')\" || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+
+  # ============================================================================
+  # RESEAU DATA (internal: true - Aucun acces externe, aucun port publie)
+  # ============================================================================
+  postgres:
+    image: postgres:18-alpine
+    container_name: relais_postgres
+    environment:
+      POSTGRES_DB: ${DB_DATABASE:-relais_diaspora}
+      POSTGRES_USER: ${DB_USERNAME:-relais_app}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-change_me_local_pg_secret}
+    volumes:
+      - pg_data:/var/lib/postgresql/data
+    networks:
+      - data
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${DB_USERNAME:-relais_app} -d ${DB_DATABASE:-relais_diaspora}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    container_name: relais_redis
+    command: ["redis-server", "--requirepass", "${REDIS_PASSWORD:-change_me_local_redis_secret}", "--appendonly", "yes"]
+    volumes:
+      - redis_data:/data
+    networks:
+      - data
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD-SHELL", "redis-cli -a ${REDIS_PASSWORD:-change_me_local_redis_secret} ping | grep PONG"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+networks:
+  edge:
+    driver: bridge
+  app:
+    driver: bridge
+    internal: true
+  data:
+    driver: bridge
+    internal: true
+
+volumes:
+  pg_data:
+  redis_data:
+  private_files:
+  backend_public:
