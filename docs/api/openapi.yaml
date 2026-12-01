@@ -1,0 +1,395 @@
+openapi: 3.1.0
+info:
+  title: Relais Diaspora API
+  version: 1.0.0
+  description: |
+    Contrat d'API REST officiel de la plateforme Relais Diaspora (/api/v1).
+    Conçu API-first pour la PWA React 19 et la future application mobile native.
+    Politique zéro contact exposé : aucun numéro ni e-mail d'un autre utilisateur n'est jamais retourné.
+servers:
+  - url: http://localhost/api/v1
+    description: Environnement Docker local (via WAF + Nginx)
+tags:
+  - name: Identité & Confidentialité
+  - name: Demandes & Offres
+  - name: Missions & Remise
+  - name: Messagerie & Détection
+  - name: Appels LiveKit
+  - name: Paiement Séquestre & Litiges
+  - name: Back-office & Supervision
+
+components:
+  securitySchemes:
+    BearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: SanctumToken
+  schemas:
+    UserPublic:
+      type: object
+      properties:
+        id: { type: integer }
+        pseudonym: { type: string, example: "Akouvi_Mtl" }
+        role: { type: string, enum: [client, intervenant, responsable, admin] }
+        verification_status: { type: string, enum: [pending, approved, rejected, restricted] }
+        rating_average: { type: number, format: float, example: 4.8 }
+    RequestItem:
+      type: object
+      properties:
+        id: { type: integer }
+        reference: { type: string, example: "RD-2026-0001" }
+        type: { type: string, enum: [course, service, maison, construction] }
+        title: { type: string }
+        description: { type: string }
+        public_zone: { type: string }
+        private_location: { type: string, nullable: true, description: "Exclusivement visible par le client et l'intervenant choisi" }
+        budget_max_xof: { type: integer, format: int64 }
+        deadline_at: { type: string, format: date-time }
+        details: { type: object }
+        status: { type: string }
+        client: { $ref: '#/components/schemas/UserPublic' }
+
+paths:
+  /auth/register:
+    post:
+      tags: [Identité & Confidentialité]
+      summary: Inscription avec consentement Loi n° 2019-014
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [full_name, pseudonym, email, password, role, consent_accepted]
+              properties:
+                full_name: { type: string }
+                pseudonym: { type: string }
+                email: { type: string, format: email }
+                phone: { type: string, nullable: true }
+                password: { type: string, minLength: 8 }
+                role: { type: string, enum: [client, intervenant] }
+                consent_accepted: { type: boolean }
+      responses:
+        '201': { description: Compte créé, code OTP simulé généré }
+        '422': { description: Données invalides }
+
+  /auth/verify-otp:
+    post:
+      tags: [Identité & Confidentialité]
+      summary: Validation du code OTP simulé
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, otp_code]
+              properties:
+                email: { type: string }
+                otp_code: { type: string, example: "123456" }
+      responses:
+        '200': { description: OTP validé }
+
+  /auth/login:
+    post:
+      tags: [Identité & Confidentialité]
+      summary: Connexion et émission d'un jeton Sanctum
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, password]
+              properties:
+                email: { type: string }
+                password: { type: string }
+      responses:
+        '200': { description: Jeton émis et profil utilisateur courant }
+
+  /auth/logout:
+    post:
+      tags: [Identité & Confidentialité]
+      security: [{ BearerAuth: [] }]
+      summary: Révocation du jeton courant
+      responses:
+        '200': { description: Déconnexion réussie }
+
+  /me/privacy/export:
+    get:
+      tags: [Identité & Confidentialité]
+      security: [{ BearerAuth: [] }]
+      summary: Export portabilité Loi togolaise n° 2019-014
+      responses:
+        '200': { description: Archive JSON personnelle }
+
+  /me/privacy/anonymize:
+    post:
+      tags: [Identité & Confidentialité]
+      security: [{ BearerAuth: [] }]
+      summary: Droit à l'effacement / anonymisation Loi togolaise n° 2019-014
+      responses:
+        '200': { description: Données personnelles anonymisées }
+
+  /requests:
+    get:
+      tags: [Demandes & Offres]
+      security: [{ BearerAuth: [] }]
+      summary: Lister les demandes (filtrables par type/statut)
+      parameters:
+        - in: query
+          name: type
+          schema: { type: string, enum: [course, service, maison, construction] }
+      responses:
+        '200': { description: Liste paginée des demandes }
+    post:
+      tags: [Demandes & Offres]
+      security: [{ BearerAuth: [] }]
+      summary: Publier une demande (4 types sur moteur unifié)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [type, title, description, public_zone, budget_max_xof, deadline_at, details]
+              properties:
+                type: { type: string, enum: [course, service, maison, construction] }
+                title: { type: string }
+                description: { type: string }
+                public_zone: { type: string }
+                private_location: { type: string, nullable: true }
+                budget_max_xof: { type: integer }
+                deadline_at: { type: string, format: date-time }
+                details: { type: object }
+      responses:
+        '201': { description: Demande publiée }
+
+  /requests/{id}:
+    get:
+      tags: [Demandes & Offres]
+      security: [{ BearerAuth: [] }]
+      summary: Détail d'une demande (adresse masquée sauf attribution)
+      parameters:
+        - { in: path, name: id, required: true, schema: { type: integer } }
+      responses:
+        '200': { description: Détail demande }
+
+  /requests/{id}/offers:
+    post:
+      tags: [Demandes & Offres]
+      security: [{ BearerAuth: [] }]
+      summary: Proposer une offre sur une demande
+      parameters:
+        - { in: path, name: id, required: true, schema: { type: integer } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [amount_xof, estimated_delay_hours]
+              properties:
+                amount_xof: { type: integer }
+                estimated_delay_hours: { type: integer }
+                proposal_note: { type: string }
+      responses:
+        '201': { description: Offre enregistrée }
+
+  /offers/{id}/accept:
+    post:
+      tags: [Demandes & Offres]
+      security: [{ BearerAuth: [] }]
+      summary: Choisir une offre et créer la mission avec code remise
+      parameters:
+        - { in: path, name: id, required: true, schema: { type: integer } }
+      responses:
+        '200': { description: Mission créée }
+
+  /missions:
+    get:
+      tags: [Missions & Remise]
+      security: [{ BearerAuth: [] }]
+      summary: Lister les missions de l'utilisateur
+      responses:
+        '200': { description: Liste des missions }
+
+  /missions/{id}:
+    get:
+      tags: [Missions & Remise]
+      security: [{ BearerAuth: [] }]
+      summary: Détail complet d'une mission (frise, jalons, paiements)
+      parameters:
+        - { in: path, name: id, required: true, schema: { type: integer } }
+      responses:
+        '200': { description: Détail mission }
+
+  /missions/{id}/steps:
+    post:
+      tags: [Missions & Remise]
+      security: [{ BearerAuth: [] }]
+      summary: Déclarer une étape avec preuve photo (EXIF purgé)
+      parameters:
+        - { in: path, name: id, required: true, schema: { type: integer } }
+      responses:
+        '201': { description: Étape enregistrée et diffusée en temps réel }
+
+  /missions/{id}/deliver-confirm:
+    post:
+      tags: [Missions & Remise]
+      security: [{ BearerAuth: [] }]
+      summary: Saisir le code à usage unique pour valider la remise (passe paiement en état 4/5)
+      parameters:
+        - { in: path, name: id, required: true, schema: { type: integer } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [delivery_code]
+              properties:
+                delivery_code: { type: string }
+      responses:
+        '200': { description: Remise confirmée }
+
+  /missions/{id}/review:
+    post:
+      tags: [Missions & Remise]
+      security: [{ BearerAuth: [] }]
+      summary: Noter la mission après clôture (F16)
+      parameters:
+        - { in: path, name: id, required: true, schema: { type: integer } }
+      responses:
+        '201': { description: Avis enregistré }
+
+  /files/{id}:
+    get:
+      tags: [Missions & Remise]
+      security: [{ BearerAuth: [] }]
+      summary: Servir un fichier privé après vérification d'accès
+      parameters:
+        - { in: path, name: id, required: true, schema: { type: integer } }
+      responses:
+        '200': { description: Flux binaire du fichier nettoyé }
+
+  /missions/{id}/messages:
+    get:
+      tags: [Messagerie & Détection]
+      security: [{ BearerAuth: [] }]
+      summary: Historique du chat de mission
+      parameters:
+        - { in: path, name: id, required: true, schema: { type: integer } }
+      responses:
+        '200': { description: Liste des messages filtrés }
+    post:
+      tags: [Messagerie & Détection]
+      security: [{ BearerAuth: [] }]
+      summary: Envoyer un message analysé par le moteur anti-contact et NLP
+      parameters:
+        - { in: path, name: id, required: true, schema: { type: integer } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [body]
+              properties:
+                body: { type: string }
+      responses:
+        '201': { description: Message traité (autorisé, masqué ou bloqué) }
+
+  /missions/{id}/call-token:
+    post:
+      tags: [Appels LiveKit]
+      security: [{ BearerAuth: [] }]
+      summary: Émettre un jeton LiveKit courte durée (audio/vidéo sans numéro)
+      parameters:
+        - { in: path, name: id, required: true, schema: { type: integer } }
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                call_type: { type: string, enum: [audio, video], default: audio }
+      responses:
+        '200': { description: Jeton WebRTC + nom de salle + pseudonyme }
+
+  /payments:
+    post:
+      tags: [Paiement Séquestre & Litiges]
+      security: [{ BearerAuth: [] }]
+      summary: Initier un paiement séquestré (état 1 -> 2)
+      parameters:
+        - { in: header, name: Idempotency-Key, required: true, schema: { type: string } }
+      responses:
+        '201': { description: Paiement initié }
+
+  /payments/{id}/confirm:
+    post:
+      tags: [Paiement Séquestre & Litiges]
+      security: [{ BearerAuth: [] }]
+      summary: Confirmer la réception des fonds par l'intervenant avec OTP (état 5 -> 6)
+      parameters:
+        - { in: path, name: id, required: true, schema: { type: integer } }
+        - { in: header, name: Idempotency-Key, required: true, schema: { type: string } }
+      responses:
+        '200': { description: Paiement clôturé et reçu généré }
+
+  /payments/{id}/disputes:
+    post:
+      tags: [Paiement Séquestre & Litiges]
+      security: [{ BearerAuth: [] }]
+      summary: Ouvrir un litige depuis l'état 3 ou 5
+      parameters:
+        - { in: path, name: id, required: true, schema: { type: integer } }
+      responses:
+        '201': { description: Litige enregistré }
+
+  /webhooks/psp:
+    post:
+      tags: [Paiement Séquestre & Litiges]
+      summary: Webhook signé HMAC-SHA256 du simulateur de paiement
+      parameters:
+        - { in: header, name: X-PSP-Signature, required: true, schema: { type: string } }
+        - { in: header, name: X-PSP-Timestamp, required: true, schema: { type: string } }
+      responses:
+        '200': { description: Événement traité de façon idempotente }
+
+  /moderation/dashboard:
+    get:
+      tags: [Back-office & Supervision]
+      security: [{ BearerAuth: [] }]
+      summary: Tableau back-office Responsable & Supervision KPI (F13 + F17)
+      responses:
+        '200': { description: Intervenants en attente, alertes, litiges et indicateurs NLP }
+
+  /moderation/intervenants/{id}/verify:
+    post:
+      tags: [Back-office & Supervision]
+      security: [{ BearerAuth: [] }]
+      summary: Valider ou refuser un compte intervenant
+      parameters:
+        - { in: path, name: id, required: true, schema: { type: integer } }
+      responses:
+        '200': { description: Statut mis à jour }
+
+  /moderation/disputes/{id}/resolve:
+    post:
+      tags: [Back-office & Supervision]
+      security: [{ BearerAuth: [] }]
+      summary: Trancher un litige (verser ou rembourser)
+      parameters:
+        - { in: path, name: id, required: true, schema: { type: integer } }
+      responses:
+        '200': { description: Décision enregistrée }
+
+  /push/subscribe:
+    post:
+      tags: [Back-office & Supervision]
+      security: [{ BearerAuth: [] }]
+      summary: Enregistrer un abonnement Web Push (F15)
+      responses:
+        '201': { description: Abonnement enregistré }
