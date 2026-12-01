@@ -1,0 +1,529 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Maquettes UI/UX Mobile-First — Relais Diaspora</title>
+  <style>
+    :root {
+      --navy: #0f172a;
+      --emerald: #059669;
+      --emerald-light: #d1fae5;
+      --amber: #d97706;
+      --amber-light: #fef3c7;
+      --crimson: #dc2626;
+      --crimson-light: #fee2e2;
+      --bg: #f1f5f9;
+      --card: #ffffff;
+      --border: #cbd5e1;
+      --text: #0f172a;
+      --muted: #475569;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      padding: 2rem;
+    }
+    header.board-header {
+      max-width: 1440px;
+      margin: 0 auto 2rem auto;
+      background: var(--navy);
+      color: #ffffff;
+      border-radius: 1.25rem;
+      padding: 1.75rem 2rem;
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 1rem;
+    }
+    header.board-header h1 { font-size: 1.65rem; font-weight: 800; }
+    header.board-header p { color: #cbd5e1; font-size: 0.95rem; margin-top: 0.25rem; }
+    .tokens {
+      display: flex;
+      gap: 0.75rem;
+      flex-wrap: wrap;
+      align-items: center;
+    }
+    .swatch {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.45rem;
+      background: rgba(255,255,255,0.1);
+      padding: 0.4rem 0.75rem;
+      border-radius: 999px;
+      font-size: 0.78rem;
+      font-weight: 600;
+    }
+    .dot { width: 12px; height: 12px; border-radius: 50%; display: inline-block; }
+
+    .grid-board {
+      max-width: 1440px;
+      margin: 0 auto;
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(340px, 1fr));
+      gap: 2rem;
+      justify-items: center;
+    }
+    .screen-wrapper { width: 340px; }
+    .screen-label {
+      font-size: 0.85rem;
+      font-weight: 800;
+      color: var(--navy);
+      margin-bottom: 0.65rem;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .screen-label span.badge {
+      background: #e2e8f0;
+      color: #334155;
+      font-size: 0.7rem;
+      padding: 0.2rem 0.55rem;
+      border-radius: 999px;
+    }
+    .phone {
+      width: 340px;
+      height: 670px;
+      background: #f8fafc;
+      border: 8px solid #1e293b;
+      border-radius: 2.1rem;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      box-shadow: 0 20px 40px -15px rgba(15, 23, 42, 0.28);
+    }
+    .statusbar {
+      background: var(--navy);
+      color: #fff;
+      padding: 0.45rem 1rem;
+      font-size: 0.72rem;
+      font-weight: 700;
+      display: flex;
+      justify-content: space-between;
+    }
+    .appbar {
+      background: var(--navy);
+      color: #fff;
+      padding: 0.7rem 1rem;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-weight: 700;
+      font-size: 0.92rem;
+    }
+    .content {
+      flex: 1;
+      overflow-y: auto;
+      padding: 0.9rem;
+      display: flex;
+      flex-direction: column;
+      gap: 0.75rem;
+    }
+    .card {
+      background: #fff;
+      border: 1px solid #e2e8f0;
+      border-radius: 0.85rem;
+      padding: 0.8rem;
+    }
+    .title { font-size: 0.9rem; font-weight: 800; color: var(--navy); }
+    .sub { font-size: 0.76rem; color: var(--muted); margin-top: 0.2rem; line-height: 1.35; }
+    .btn {
+      display: block;
+      width: 100%;
+      text-align: center;
+      padding: 0.62rem 0.85rem;
+      border-radius: 0.7rem;
+      font-weight: 700;
+      font-size: 0.8rem;
+      border: none;
+    }
+    .btn-primary { background: var(--emerald); color: #fff; }
+    .btn-navy { background: var(--navy); color: #fff; }
+    .btn-outline { background: #fff; border: 1.5px solid var(--navy); color: var(--navy); }
+    .btn-danger { background: var(--crimson); color: #fff; }
+    .input {
+      width: 100%;
+      border: 1px solid var(--border);
+      border-radius: 0.6rem;
+      padding: 0.52rem 0.7rem;
+      font-size: 0.78rem;
+      background: #fff;
+      margin-top: 0.25rem;
+    }
+    .pill {
+      display: inline-block;
+      font-size: 0.68rem;
+      font-weight: 700;
+      padding: 0.18rem 0.5rem;
+      border-radius: 999px;
+    }
+    .pill-green { background: var(--emerald-light); color: #065f46; }
+    .pill-amber { background: var(--amber-light); color: #92400e; }
+    .pill-red { background: var(--crimson-light); color: #991b1b; }
+    .pill-slate { background: #e2e8f0; color: #334155; }
+    .bottom-nav {
+      background: #fff;
+      border-top: 1px solid #e2e8f0;
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      padding: 0.45rem 0.25rem;
+      font-size: 0.66rem;
+      font-weight: 700;
+      text-align: center;
+      color: var(--muted);
+    }
+    .bottom-nav .active { color: var(--emerald); }
+    .stepper { display: flex; flex-direction: column; gap: 0.45rem; font-size: 0.76rem; }
+    .step-row { display: flex; align-items: center; gap: 0.5rem; }
+    .step-dot { width: 14px; height: 14px; border-radius: 50%; flex-shrink: 0; }
+    .dot-done { background: var(--emerald); }
+    .dot-wait { background: #cbd5e1; }
+    .dot-active { background: var(--amber); }
+    .chat-bubble { padding: 0.55rem 0.75rem; border-radius: 0.85rem; font-size: 0.76rem; max-width: 85%; line-height: 1.35; }
+    .bubble-me { background: var(--navy); color: #fff; align-self: flex-end; }
+    .bubble-other { background: #e2e8f0; color: var(--navy); align-self: flex-start; }
+    .bubble-alert { background: var(--crimson-light); border: 1px solid #fca5a5; color: #991b1b; font-size: 0.72rem; padding: 0.6rem; border-radius: 0.7rem; font-weight: 600; }
+    @media print {
+      body { background: #fff; padding: 0.5rem; }
+      .grid-board { grid-template-columns: repeat(2, 1fr); gap: 1rem; }
+      .screen-wrapper { break-inside: avoid; }
+    }
+  </style>
+</head>
+<body>
+
+<header class="board-header">
+  <div>
+    <h1>Relais Diaspora — Maquettes Mobile-First (E1 à E10)</h1>
+    <p>Binôme : Amélé Rolande GOLI &amp; Serge Orace · Simplon ADN Golfe 1 Lomé · Charte WCAG AA (Contraste ≥ 7:1)</p>
+  </div>
+  <div class="tokens">
+    <span class="swatch"><span class="dot" style="background:#0f172a;border:1px solid #fff"></span>#0F172A Bleu Diaspora</span>
+    <span class="swatch"><span class="dot" style="background:#059669"></span>#059669 Émeraude Confiance</span>
+    <span class="swatch"><span class="dot" style="background:#d97706"></span>#D97706 Ambre Séquestre</span>
+    <span class="swatch"><span class="dot" style="background:#dc2626"></span>#DC2626 Alerte Contact</span>
+  </div>
+</header>
+
+<main class="grid-board">
+
+  <!-- E1 : CONNEXION & LOI 2019-014 -->
+  <section class="screen-wrapper">
+    <div class="screen-label"><span>E1. Connexion, OTP &amp; Loi 2019-014</span><span class="badge">F1</span></div>
+    <div class="phone">
+      <div class="statusbar"><span>09:41</span><span>PWA • En ligne</span></div>
+      <div class="appbar"><span>Relais Diaspora</span><span class="pill pill-green">Zéro Contact</span></div>
+      <div class="content">
+        <div class="card">
+          <div class="title">Connexion sécurisée</div>
+          <div class="sub">Vos coordonnées restent strictement invisibles aux autres membres.</div>
+          <div style="margin-top:0.65rem">
+            <label style="font-size:0.72rem;font-weight:700">E-mail institutionnel / démo</label>
+            <div class="input">akouvi.montreal@example.test</div>
+          </div>
+          <div style="margin-top:0.5rem">
+            <label style="font-size:0.72rem;font-weight:700">Mot de passe</label>
+            <div class="input">••••••••••••</div>
+          </div>
+          <div style="margin-top:0.5rem">
+            <label style="font-size:0.72rem;font-weight:700">Code OTP simulé (6 chiffres)</label>
+            <div class="input">123456</div>
+          </div>
+          <label style="display:flex;gap:0.4rem;align-items:flex-start;margin-top:0.6rem;font-size:0.68rem;color:#334155">
+            <input type="checkbox" checked aria-label="Consentement">
+            <span>J'accepte le traitement sécurisé sous pseudonyme (Loi togolaise n° 2019-014).</span>
+          </label>
+          <div class="btn btn-primary" style="margin-top:0.75rem">Se connecter à mon espace</div>
+        </div>
+        <div class="card" style="background:#f8fafc">
+          <div class="title" style="font-size:0.78rem">Comptes de soutenance (1 clic)</div>
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:0.4rem;margin-top:0.45rem">
+            <div class="pill pill-green" style="text-align:center;padding:0.35rem">Akouvi (Client)</div>
+            <div class="pill pill-amber" style="text-align:center;padding:0.35rem">Koffi (Livreur)</div>
+            <div class="pill pill-slate" style="text-align:center;padding:0.35rem">Afi (Responsable)</div>
+            <div class="pill pill-slate" style="text-align:center;padding:0.35rem">Admin Système</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- E2 : DASHBOARD DIASPORA -->
+  <section class="screen-wrapper">
+    <div class="screen-label"><span>E2. Accueil Client Diaspora</span><span class="badge">F2-F7</span></div>
+    <div class="phone">
+      <div class="statusbar"><span>09:42</span><span>Akouvi_Mtl</span></div>
+      <div class="appbar"><span>Tableau de bord</span><span class="pill pill-green">Montréal → Lomé</span></div>
+      <div class="content">
+        <div class="card" style="background:linear-gradient(135deg,#0f172a,#1e3a8a);color:#fff;border:none">
+          <div style="font-size:0.75rem;color:#93c5fd;font-weight:700">CONFIEZ UNE MISSION EN &lt; 3 MIN</div>
+          <div style="font-size:1.05rem;font-weight:800;margin-top:0.2rem">Bonjour Akouvi_Mtl</div>
+          <div style="font-size:0.74rem;color:#e2e8f0;margin-top:0.2rem">Fonds protégés en séquestre FCFA jusqu'à votre confirmation.</div>
+          <div class="btn btn-primary" style="margin-top:0.75rem">+ Publier une nouvelle demande</div>
+        </div>
+        <div class="title" style="font-size:0.82rem">Missions en cours (2)</div>
+        <div class="card">
+          <div style="display:flex;justify-content:space-between;align-items:center">
+            <span class="pill pill-green">Course • Tokoin</span>
+            <span class="pill pill-amber">Séquestré</span>
+          </div>
+          <div class="title" style="margin-top:0.4rem">Provisions du mois pour maman</div>
+          <div class="sub">Intervenant : <strong>Koffi_Lom</strong> (4.9 ★) · 42 000 FCFA</div>
+          <div class="sub" style="color:#065f46;font-weight:700">Code remise secret : 8K4P9Z</div>
+        </div>
+        <div class="card">
+          <div style="display:flex;justify-content:space-between;align-items:center">
+            <span class="pill pill-slate">Construction • Baguida</span>
+            <span class="pill pill-green">Jalon 1/3 payé</span>
+          </div>
+          <div class="title" style="margin-top:0.4rem">Reprise du mur de clôture</div>
+          <div class="sub">Budget : 180 000 FCFA · 3 photos datées disponibles</div>
+        </div>
+      </div>
+      <nav class="bottom-nav"><span class="active">Missions</span><span>Publier</span><span>Offres</span><span>Profil</span></nav>
+    </div>
+  </section>
+
+  <!-- E3 : MOTEUR UNIFIÉ 4 TYPES -->
+  <section class="screen-wrapper">
+    <div class="screen-label"><span>E3. Moteur Unifié (4 Types)</span><span class="badge">F2-F5</span></div>
+    <div class="phone">
+      <div class="statusbar"><span>09:43</span><span>Nouvelle demande</span></div>
+      <div class="appbar"><span>← Publier</span><span style="font-size:0.72rem;color:#94a3b8">Étape 1/1</span></div>
+      <div class="content">
+        <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:0.35rem;font-size:0.68rem;font-weight:700;text-align:center">
+          <div style="background:var(--emerald);color:#fff;padding:0.45rem 0.2rem;border-radius:0.6rem">Course</div>
+          <div style="background:#fff;border:1px solid var(--border);padding:0.45rem 0.2rem;border-radius:0.6rem">Service</div>
+          <div style="background:#fff;border:1px solid var(--border);padding:0.45rem 0.2rem;border-radius:0.6rem">Maison</div>
+          <div style="background:#fff;border:1px solid var(--border);padding:0.45rem 0.2rem;border-radius:0.6rem">Chantier</div>
+        </div>
+        <div class="card">
+          <label style="font-size:0.72rem;font-weight:700">Titre de la demande</label>
+          <div class="input">Provisions alimentaires du mois</div>
+          <label style="font-size:0.72rem;font-weight:700;display:block;margin-top:0.5rem">Quartier public (adresse masquée)</label>
+          <div class="input">Tokoin Ramco, Lomé</div>
+          <label style="font-size:0.72rem;font-weight:700;display:block;margin-top:0.5rem">Liste des articles (spécifique Course)</label>
+          <div class="input" style="min-height:54px">• 1 sac riz 25 kg<br>• 1 bidon huile 5L<br>• 6 boîtes lait</div>
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:0.5rem;margin-top:0.5rem">
+            <div>
+              <label style="font-size:0.7rem;font-weight:700">Budget plafond (FCFA)</label>
+              <div class="input">45 000</div>
+            </div>
+            <div>
+              <label style="font-size:0.7rem;font-weight:700">Délai souhaité</label>
+              <div class="input">06/12/2026</div>
+            </div>
+          </div>
+          <div class="btn btn-primary" style="margin-top:0.8rem">Publier la demande</div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- E4 : COMPARATEUR D'OFFRES & ADRESSE MASQUÉE -->
+  <section class="screen-wrapper">
+    <div class="screen-label"><span>E4. Offres &amp; Adresse Masquée</span><span class="badge">F4, F6</span></div>
+    <div class="phone">
+      <div class="statusbar"><span>09:44</span><span>Demande #RD-04</span></div>
+      <div class="appbar"><span>Offres reçues (2)</span><span class="pill pill-amber">Maison vide</span></div>
+      <div class="content">
+        <div class="card" style="background:#fef3c7;border-color:#fcd34d">
+          <div class="title" style="font-size:0.8rem;color:#92400e">Protection d'adresse active (F4)</div>
+          <div class="sub" style="color:#78350f">Zone publique : <strong>Baguida Plage</strong>. L'adresse exacte n'est révélée qu'après choix d'une offre.</div>
+        </div>
+        <div class="card">
+          <div style="display:flex;justify-content:space-between;align-items:center">
+            <strong style="font-size:0.86rem">Koffi_Lom</strong>
+            <span class="pill pill-green">4.9 ★ · Validé</span>
+          </div>
+          <div class="sub">Visite complète hebdomadaire avec 6 photos horodatées et aération.</div>
+          <div style="display:flex;justify-content:space-between;margin:0.55rem 0;font-weight:800;font-size:0.85rem">
+            <span style="color:var(--emerald)">25 000 FCFA</span>
+            <span>Délai : 4h</span>
+          </div>
+          <div class="btn btn-primary">Choisir Koffi_Lom &amp; Sécuriser</div>
+        </div>
+        <div class="card">
+          <div style="display:flex;justify-content:space-between;align-items:center">
+            <strong style="font-size:0.86rem">Kodjo_Services</strong>
+            <span class="pill pill-green">4.6 ★ · Validé</span>
+          </div>
+          <div class="sub">Inspection extérieure et relevé compteur CEET/TdE inclus.</div>
+          <div style="display:flex;justify-content:space-between;margin:0.55rem 0;font-weight:800;font-size:0.85rem">
+            <span>28 000 FCFA</span>
+            <span>Délai : 6h</span>
+          </div>
+          <div class="btn btn-outline">Choisir cette offre</div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- E5 : SUIVI 8 ÉTATS & CODE REMISE -->
+  <section class="screen-wrapper">
+    <div class="screen-label"><span>E5. Suivi Temps Réel &amp; Remise</span><span class="badge">F7, F8</span></div>
+    <div class="phone">
+      <div class="statusbar"><span>09:46</span><span>Reverb WS Live</span></div>
+      <div class="appbar"><span>Mission #12</span><span class="pill pill-amber">En route</span></div>
+      <div class="content">
+        <div class="card">
+          <div class="title">Frise chronologique (8 états)</div>
+          <div class="stepper" style="margin-top:0.55rem">
+            <div class="step-row"><span class="step-dot dot-done"></span><span>Publiée → Attribuée (Koffi_Lom)</span></div>
+            <div class="step-row"><span class="step-dot dot-done"></span><span>En cours (Séquestre 42 000 FCFA OK)</span></div>
+            <div class="step-row"><span class="step-dot dot-done"></span><span>Preuve déposée (Reçu sans EXIF #F-88)</span></div>
+            <div class="step-row"><span class="step-dot dot-active"></span><strong>En route vers Tokoin Ramco</strong></div>
+            <div class="step-row"><span class="step-dot dot-wait"></span><span style="color:#64748b">Livrée → Confirmée par code unique</span></div>
+          </div>
+        </div>
+        <div class="card">
+          <div class="title" style="font-size:0.8rem">Validation finale par code à usage unique</div>
+          <div class="sub">Saisir le code remis par le destinataire / client :</div>
+          <div class="input" style="font-family:monospace;font-weight:800;letter-spacing:3px;text-align:center">8K4P9Z</div>
+          <div class="btn btn-primary" style="margin-top:0.6rem">Valider la livraison (F8)</div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- E6 : CHAT FILTRÉ ANTI-CONTACT -->
+  <section class="screen-wrapper">
+    <div class="screen-label"><span>E6. Chat Filtré Anti-Contacts</span><span class="badge">F9, F10</span></div>
+    <div class="phone">
+      <div class="statusbar"><span>09:48</span><span>Mission #12</span></div>
+      <div class="appbar"><span>Chat avec Koffi_Lom</span><span class="pill pill-green">Protégé</span></div>
+      <div class="content">
+        <div class="card" style="background:#eff6ff;border-color:#bfdbfe;padding:0.55rem">
+          <div style="font-size:0.69rem;color:#1e40af;font-weight:700">Politique zéro contact : aucun numéro, e-mail ou lien social n'est toléré.</div>
+        </div>
+        <div class="chat-bubble bubble-other">Bonjour Akouvi_Mtl, le riz 25kg est à 18 500 FCFA et l'huile 5L à 6 200 FCFA.</div>
+        <div class="chat-bubble bubble-me">Parfait, merci ! Prenez le sac bleu et gardez le reçu pour 14h30.</div>
+        <div class="bubble-alert">
+          ⚠ Message masqué automatiquement : tentative de partage de coordonnée détectée (« WhatsApp / 9O.l2... »). Alerte transmise au responsable (1/3).
+        </div>
+      </div>
+      <div style="padding:0.6rem;background:#fff;border-top:1px solid #e2e8f0;display:flex;gap:0.4rem">
+        <div class="input" style="margin:0;flex:1">Écrire un message sécurisé...</div>
+        <div class="pill pill-green" style="padding:0.5rem 0.75rem;display:flex;align-items:center">Envoyer</div>
+      </div>
+    </div>
+  </section>
+
+  <!-- E7 : APPEL AUDIO / VIDÉO LIVEKIT -->
+  <section class="screen-wrapper">
+    <div class="screen-label"><span>E7. Appel Audio/Vidéo Sans Numéro</span><span class="badge">F11, F17</span></div>
+    <div class="phone" style="background:#0f172a;color:#fff">
+      <div class="statusbar"><span>09:50</span><span>WebRTC + TURN</span></div>
+      <div class="appbar" style="border-bottom:1px solid #1e293b"><span>Appel chiffré</span><span class="pill pill-green">Sans IP / Sans N°</span></div>
+      <div class="content" style="align-items:center;justify-content:center;text-align:center;gap:1.2rem">
+        <div style="width:92px;height:92px;border-radius:50%;background:linear-gradient(135deg,#059669,#0284c7);display:flex;align-items:center;justify-content:center;font-size:2rem;font-weight:800;border:4px solid rgba(255,255,255,0.2)">K</div>
+        <div>
+          <div style="font-size:1.2rem;font-weight:800">Koffi_Lom</div>
+          <div style="font-size:0.78rem;color:#34d399;margin-top:0.2rem">Connecté via relais TURN · 02:18</div>
+          <div style="font-size:0.68rem;color:#94a3b8;margin-top:0.35rem">Identité pseudonymisée · Aucun enregistrement média</div>
+        </div>
+        <div style="display:flex;gap:0.85rem;margin-top:1rem">
+          <div style="background:#1e293b;padding:0.75rem 1rem;border-radius:1rem;font-size:0.75rem;font-weight:700">Micro ON</div>
+          <div style="background:#1e293b;padding:0.75rem 1rem;border-radius:1rem;font-size:0.75rem;font-weight:700">Vidéo F17</div>
+          <div style="background:#dc2626;padding:0.75rem 1rem;border-radius:1rem;font-size:0.75rem;font-weight:700">Raccrocher</div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- E8 : PAIEMENT SÉQUESTRE 6 ÉTATS -->
+  <section class="screen-wrapper">
+    <div class="screen-label"><span>E8. Séquestre &amp; Double Confirmation</span><span class="badge">F12, F16</span></div>
+    <div class="phone">
+      <div class="statusbar"><span>09:52</span><span>42 000 FCFA</span></div>
+      <div class="appbar"><span>Paiement Séquestre</span><span class="pill pill-amber">État 5/6</span></div>
+      <div class="content">
+        <div class="card">
+          <div class="title">Progression de l'argent bloqué</div>
+          <div class="stepper" style="margin-top:0.5rem">
+            <div class="step-row"><span class="step-dot dot-done"></span><span>1. Initié → 2. Attente fonds PSP</span></div>
+            <div class="step-row"><span class="step-dot dot-done"></span><span>3. Séquestré (Webhook HMAC valide)</span></div>
+            <div class="step-row"><span class="step-dot dot-done"></span><span>4. Versement envoyé (Remise OK)</span></div>
+            <div class="step-row"><span class="step-dot dot-active"></span><strong>5. Attente confirmation intervenant</strong></div>
+            <div class="step-row"><span class="step-dot dot-wait"></span><span style="color:#64748b">6. Clôturé &amp; Reçu généré</span></div>
+          </div>
+        </div>
+        <div class="card">
+          <div class="title" style="font-size:0.8rem">Confirmation Intervenant (OTP simulé)</div>
+          <div class="input">Code OTP : 123456</div>
+          <div class="btn btn-primary" style="margin-top:0.5rem">Confirmer réception des 42 000 FCFA</div>
+          <div class="btn btn-danger" style="margin-top:0.45rem;opacity:0.9">Ouvrir un litige (non reçu / &gt; 72h)</div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- E9 : BACK-OFFICE RESPONSABLE & SUPERVISION -->
+  <section class="screen-wrapper">
+    <div class="screen-label"><span>E9. Back-Office &amp; Supervision</span><span class="badge">F13, F17</span></div>
+    <div class="phone">
+      <div class="statusbar"><span>09:55</span><span>Afi_Resp</span></div>
+      <div class="appbar"><span>Modération &amp; KPI</span><span class="pill pill-red">2 Alertes</span></div>
+      <div class="content">
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:0.45rem">
+          <div class="card" style="padding:0.55rem;text-align:center">
+            <div style="font-size:1.1rem;font-weight:800;color:var(--emerald)">95.0%</div>
+            <div style="font-size:0.68rem;color:var(--muted)">Rappel NLP</div>
+          </div>
+          <div class="card" style="padding:0.55rem;text-align:center">
+            <div style="font-size:1.1rem;font-weight:800;color:var(--navy)">91.2%</div>
+            <div style="font-size:0.68rem;color:var(--muted)">Précision NLP</div>
+          </div>
+        </div>
+        <div class="card">
+          <div style="display:flex;justify-content:space-between"><strong style="font-size:0.8rem">Alerte Récidive (3/3)</strong><span class="pill pill-red">Contournement</span></div>
+          <div class="sub">Compte <strong>User_Test_99</strong> : « 9O.l2.34.56 ». Décision humaine requise :</div>
+          <div style="display:flex;gap:0.4rem;margin-top:0.45rem">
+            <div class="btn btn-danger" style="padding:0.4rem;font-size:0.72rem">Restreindre</div>
+            <div class="btn btn-outline" style="padding:0.4rem;font-size:0.72rem">Lever</div>
+          </div>
+        </div>
+        <div class="card">
+          <div style="display:flex;justify-content:space-between"><strong style="font-size:0.8rem">Litige Paiement #4</strong><span class="pill pill-amber">État 5 &gt; 72h</span></div>
+          <div class="sub">Arbitrage tracé sur 125 000 FCFA (Chantier).</div>
+          <div style="display:flex;gap:0.4rem;margin-top:0.45rem">
+            <div class="btn btn-primary" style="padding:0.4rem;font-size:0.72rem">Verser</div>
+            <div class="btn btn-navy" style="padding:0.4rem;font-size:0.72rem">Rembourser</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- E10 : MODE HORS CONNEXION PWA -->
+  <section class="screen-wrapper">
+    <div class="screen-label"><span>E10. Mode Hors Connexion (IndexedDB)</span><span class="badge">F14</span></div>
+    <div class="phone">
+      <div class="statusbar" style="background:#b45309"><span>09:58</span><span>Hors connexion (Cache)</span></div>
+      <div class="appbar" style="background:#78350f"><span>Relais Diaspora</span><span class="pill pill-amber">Offline OK</span></div>
+      <div class="content">
+        <div class="card" style="background:#fef3c7;border-color:#f59e0b">
+          <div class="title" style="color:#92400e;font-size:0.82rem">Réseau indisponible</div>
+          <div class="sub" style="color:#78350f">Mode consultation actif grâce à Workbox &amp; IndexedDB. Vos missions restent visibles.</div>
+        </div>
+        <div class="card">
+          <div class="pill pill-slate">Synchronisé il y a 4 min</div>
+          <div class="title" style="margin-top:0.35rem">Provisions du mois pour maman</div>
+          <div class="sub">Statut : En route · Code remise : 8K4P9Z</div>
+        </div>
+        <div class="card">
+          <div class="pill pill-slate">Synchronisé il y a 4 min</div>
+          <div class="title" style="margin-top:0.35rem">Reprise mur clôture Baguida</div>
+          <div class="sub">Statut : Jalon 1/3 validé · 180 000 FCFA</div>
+        </div>
+      </div>
+      <nav class="bottom-nav"><span class="active">Cache (2)</span><span>Hors-ligne</span><span>-</span><span>Profil</span></nav>
+    </div>
+  </section>
+
+</main>
+</body>
+</html>
