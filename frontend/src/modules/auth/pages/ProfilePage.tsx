@@ -8,7 +8,7 @@ import { Badge } from '../../../components/ui/Badge';
 import { Button } from '../../../components/ui/Button';
 import { ConfirmDialog } from '../../../components/shared/ConfirmDialog';
 import { useAppStore } from '../../../lib/store';
-import { triggerBlobDownload } from '../../../lib/receiptExport';
+import { downloadPersonalDataPdf } from '../../../lib/receiptExport';
 import { useLogoutMutation, usePrivacyActions } from '../api/useAuthQueries';
 
 /**
@@ -30,8 +30,7 @@ export function ProfilePage() {
   const handleExport = async () => {
     try {
       const data = await exportData.mutateAsync();
-      const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
-      triggerBlobDownload(blob, `relais-diaspora-export-${user?.id ?? 'me'}.json`);
+      downloadPersonalDataPdf(data, user?.id ?? 'me');
       showToast(t('auth.privacyExport'), 'success');
     } catch (err) {
       showToast(err instanceof Error ? err.message : t('common.retry'), 'error');

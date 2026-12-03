@@ -86,10 +86,10 @@ test.describe('Relais Diaspora — Vérification complète inter-pages', () => {
     await page.getByRole('button', { name: /Envoyer/i }).click();
     await expect(page.getByText(/Contact masqué/i).first()).toBeVisible();
 
-    // 7. Paiements séquestre + boutons reçus JSON / PDF / Excel
+    // 7. Paiements séquestre + reçus PDF / Excel (sans export JSON)
     await page.locator('a[href="/payments"]').first().click();
     await expect(page.getByText(/Paiement sécurisé/i)).toBeVisible();
-    await expect(page.getByRole('button', { name: /^JSON$/i }).first()).toBeVisible();
+    await expect(page.getByRole('button', { name: /^JSON$/i })).toHaveCount(0);
     await expect(page.getByRole('button', { name: /^PDF$/i }).first()).toBeVisible();
     await expect(page.getByRole('button', { name: /^Excel$/i }).first()).toBeVisible();
 

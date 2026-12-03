@@ -6,8 +6,14 @@ import { AppProviders } from '../../src/app/providers/AppProviders';
 import { ProfilePage, LoginPage } from '../../src/modules/auth';
 
 describe('Profile privacy actions (export & anonymize)', () => {
-  it('triggers JSON data download and anonymizes account cleanly', async () => {
-    const createUrlMock = vi.fn(() => 'blob:mock-export');
+  it('triggers PDF data download and anonymizes account cleanly', async () => {
+    const createUrlMock = vi.fn((blob: Blob | MediaSource) => {
+      expect(blob instanceof Blob).toBe(true);
+      if (blob instanceof Blob) {
+        expect(blob.type).toBe('application/pdf');
+      }
+      return 'blob:mock-export';
+    });
     const revokeUrlMock = vi.fn();
     URL.createObjectURL = createUrlMock;
     URL.revokeObjectURL = revokeUrlMock;

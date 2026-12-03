@@ -7,6 +7,7 @@ import { Badge } from '../../../components/ui/Badge';
 import { Button } from '../../../components/ui/Button';
 import { CardSkeleton } from '../../../components/ui/Skeleton';
 import { formatCurrency } from '../../../lib/format';
+import { downloadLedgerExcel } from '../../../lib/receiptExport';
 import { useAppStore } from '../../../lib/store';
 import {
   useAlertActionMutation,
@@ -36,13 +37,7 @@ export function AdminOverviewPage() {
   const updateUser = useUpdateUserMutation();
 
   const handleExport = () => {
-    const blob = new Blob([JSON.stringify(ledger, null, 2)], { type: 'application/json' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = 'relais-diaspora-ledger.json';
-    a.click();
-    URL.revokeObjectURL(url);
+    downloadLedgerExcel(ledger);
   };
 
   const kpiCards = overview

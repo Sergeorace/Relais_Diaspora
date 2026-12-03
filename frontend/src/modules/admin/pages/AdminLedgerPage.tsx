@@ -6,6 +6,7 @@ import { Card } from '../../../components/ui/Card';
 import { Badge } from '../../../components/ui/Badge';
 import { Button } from '../../../components/ui/Button';
 import { formatCurrency, formatShortDate } from '../../../lib/format';
+import { downloadLedgerExcel } from '../../../lib/receiptExport';
 import { useAppStore } from '../../../lib/store';
 import { useLedgerEntries } from '../api/useAdminQueries';
 
@@ -13,24 +14,6 @@ export function AdminLedgerPage() {
   const { t } = useTranslation();
   const currency = useAppStore((s) => s.currency);
   const { data: entries = [] } = useLedgerEntries();
-
-  const exportCsv = () => {
-    const header =
-      'id,mission_reference,from_state,to_state,event_type,amount_xof,direction,created_at\n';
-    const rows = entries
-      .map(
-        (e) =>
-          `${e.id},${e.mission_reference},${e.from_state ?? ''},${e.to_state},${e.event_type},${e.amount_xof},${e.direction},${e.created_at}`
-      )
-      .join('\n');
-    const blob = new Blob([header + rows], { type: 'text/csv;charset=utf-8' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = 'relais-ledger.csv';
-    a.click();
-    URL.revokeObjectURL(url);
-  };
 
   return (
     <AppShell>
@@ -42,7 +25,7 @@ export function AdminLedgerPage() {
               {t('admin.ledgerReadonly')}
             </p>
           </div>
-          <Button size="sm" variant="secondary" onClick={exportCsv}>
+          <Button size="sm" variant="secondary" onClick={() => downloadLedgerExcel(entries)}>
             <Download className="h-4 w-4" />
             {t('admin.exportJournal')}
           </Button>

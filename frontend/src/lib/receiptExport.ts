@@ -1,4 +1,4 @@
-import type { PaymentItem, ReceiptBranding } from '../types/domain';
+import type { LedgerEntryItem, PaymentItem, ReceiptBranding } from '../types/domain';
 
 const DEFAULT_BRANDING: ReceiptBranding = {
   receipt_signer_name: 'Amélé Rolande GOLI',
@@ -36,32 +36,6 @@ export function triggerBlobDownload(blob: Blob, filename: string): void {
 
 function receiptSlug(payment: PaymentItem): string {
   return `recu-${payment.mission_reference.replace('#', '')}`;
-}
-
-export function downloadReceiptJson(
-  payment: PaymentItem,
-  branding: ReceiptBranding = DEFAULT_BRANDING,
-  exportedAtIso: string = new Date().toISOString()
-): void {
-  const payload = {
-    plateforme: 'Relais Diaspora',
-    reference_mission: payment.mission_reference,
-    mission: payment.mission_title,
-    etat_sequestre: payment.state,
-    methode: payment.method,
-    montant_mission_fcfa: payment.amount_xof,
-    frais_plateforme_fcfa: payment.fee_xof,
-    total_paye_fcfa: payment.total_xof,
-    taux_change: payment.exchange_rate_note,
-    reference_versement: payment.payout_reference,
-    date_heure_operation: formatReceiptDateTime(payment.created_at),
-    date_heure_emission: formatReceiptDateTime(exportedAtIso),
-    signataire: branding.receipt_signer_name,
-    fonction_signataire: branding.receipt_signer_title,
-    signature_importee: Boolean(branding.receipt_signature_data_url),
-  };
-  const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
-  triggerBlobDownload(blob, `${receiptSlug(payment)}.json`);
 }
 
 function toWinAnsiBytes(str: string): number[] {
@@ -133,48 +107,39 @@ async function rasterizeSignatureForPdf(
   });
 }
 
-export function buildReceiptPdfBytes(
-  payment: PaymentItem,
-  branding: ReceiptBranding = DEFAULT_BRANDING,
-  exportedAtIso: string = new Date().toISOString(),
-  signatureRaster: PdfRasterImage | null = null
-): Uint8Array {
-  const operationDateTime = formatReceiptDateTime(payment.created_at);
-  const emissionDateTime = formatReceiptDateTime(exportedAtIso);
+interface PdfRow {
+  label: string;
+  value: string;
+  bold?: boolean;
+}
 
-  const lines: Array<{ label: string; value: string; bold?: boolean }> = [
-    {
-      label: 'Mission',
-      value: `${payment.mission_reference} - ${payment.mission_title}`,
-      bold: true,
-    },
-    { label: 'Etat du sequestre', value: payment.state },
-    {
-      label: 'Methode',
-      value: payment.method === 'card' ? 'Carte bancaire (PSP)' : 'Mobile Money',
-    },
-    { label: 'Montant mission', value: `${payment.amount_xof.toLocaleString('fr-FR')} FCFA` },
-    { label: 'Frais plateforme', value: `${payment.fee_xof.toLocaleString('fr-FR')} FCFA` },
-    {
-      label: 'Total regle',
-      value: `${payment.total_xof.toLocaleString('fr-FR')} FCFA`,
-      bold: true,
-    },
-    { label: 'Taux de change', value: payment.exchange_rate_note },
-    { label: 'Reference versement', value: payment.payout_reference ?? 'En attente de liberation' },
-    { label: 'Date & heure operation', value: operationDateTime },
-    { label: 'Date & heure emission', value: emissionDateTime, bold: true },
-  ];
+function buildKeyValuePdfBytes(options: {
+  title: string;
+  rows: PdfRow[];
+  footer: string;
+  branding?: ReceiptBranding;
+  includeSignature?: boolean;
+  signatureRaster?: PdfRasterImage | null;
+}): Uint8Array {
+  const {
+    title,
+    rows,
+    footer,
+    branding = DEFAULT_BRANDING,
+    includeSignature = false,
+    signatureRaster = null,
+  } = options;
 
   const streamOps: number[] = [];
   pushAscii(streamOps, '0.043 0.043 0.043 rg\n36 742 523 58 re f\n');
   pushAscii(streamOps, '0.976 0.306 0.024 rg\n36 738 523 4 re f\n');
-  pushAscii(streamOps, '1 1 1 rg\nBT\n/F2 18 Tf\n52 764 Td\n(');
-  streamOps.push(...toWinAnsiBytes('Relais Diaspora - Recu de paiement securise'));
+  pushAscii(streamOps, '1 1 1 rg\nBT\n/F2 17 Tf\n52 764 Td\n(');
+  streamOps.push(...toWinAnsiBytes(title));
   pushAscii(streamOps, ') Tj\nET\n');
 
   let y = 700;
-  for (const row of lines) {
+  for (const row of rows) {
+    if (y < (includeSignature ? 250 : 100)) break;
     pushAscii(streamOps, '0.35 0.35 0.35 rg\nBT\n/F1 11 Tf\n48 ' + y + ' Td\n(');
     streamOps.push(...toWinAnsiBytes(row.label));
     pushAscii(streamOps, ') Tj\nET\n');
@@ -191,39 +156,36 @@ export function buildReceiptPdfBytes(
     y -= 28;
   }
 
-  // Signature block at bottom right
-  pushAscii(streamOps, '0.78 0.78 0.78 RG\n0.8 w\n335 120 212 104 re S\n');
-  pushAscii(streamOps, '0.35 0.35 0.35 rg\nBT\n/F1 9 Tf\n347 208 Td\n(');
-  streamOps.push(...toWinAnsiBytes('Signature autorisee :'));
-  pushAscii(streamOps, ') Tj\nET\n');
+  if (includeSignature) {
+    pushAscii(streamOps, '0.78 0.78 0.78 RG\n0.8 w\n335 120 212 104 re S\n');
+    pushAscii(streamOps, '0.35 0.35 0.35 rg\nBT\n/F1 9 Tf\n347 208 Td\n(');
+    streamOps.push(...toWinAnsiBytes('Signature autorisee :'));
+    pushAscii(streamOps, ') Tj\nET\n');
 
-  if (signatureRaster) {
-    pushAscii(streamOps, `q\n140 0 0 42 350 156 cm\n/Im1 Do\nQ\n`);
-  } else {
-    pushAscii(
-      streamOps,
-      '0.976 0.306 0.024 RG\n1.5 w\n352 174 m 378 190 404 166 432 184 c 458 196 476 172 510 182 c S\n'
+    if (signatureRaster) {
+      pushAscii(streamOps, `q\n140 0 0 42 350 156 cm\n/Im1 Do\nQ\n`);
+    } else {
+      pushAscii(
+        streamOps,
+        '0.976 0.306 0.024 RG\n1.5 w\n352 174 m 378 190 404 166 432 184 c 458 196 476 172 510 182 c S\n'
+      );
+    }
+
+    pushAscii(streamOps, '0.043 0.043 0.043 rg\nBT\n/F2 10 Tf\n347 142 Td\n(');
+    streamOps.push(
+      ...toWinAnsiBytes(branding.receipt_signer_name || DEFAULT_BRANDING.receipt_signer_name)
     );
+    pushAscii(streamOps, ') Tj\nET\n');
+
+    pushAscii(streamOps, '0.35 0.35 0.35 rg\nBT\n/F1 8 Tf\n347 130 Td\n(');
+    streamOps.push(
+      ...toWinAnsiBytes(branding.receipt_signer_title || DEFAULT_BRANDING.receipt_signer_title)
+    );
+    pushAscii(streamOps, ') Tj\nET\n');
   }
 
-  pushAscii(streamOps, '0.043 0.043 0.043 rg\nBT\n/F2 10 Tf\n347 142 Td\n(');
-  streamOps.push(
-    ...toWinAnsiBytes(branding.receipt_signer_name || DEFAULT_BRANDING.receipt_signer_name)
-  );
-  pushAscii(streamOps, ') Tj\nET\n');
-
-  pushAscii(streamOps, '0.35 0.35 0.35 rg\nBT\n/F1 8 Tf\n347 130 Td\n(');
-  streamOps.push(
-    ...toWinAnsiBytes(branding.receipt_signer_title || DEFAULT_BRANDING.receipt_signer_title)
-  );
-  pushAscii(streamOps, ') Tj\nET\n');
-
   pushAscii(streamOps, '0.45 0.45 0.45 rg\nBT\n/F1 9 Tf\n48 64 Td\n(');
-  streamOps.push(
-    ...toWinAnsiBytes(
-      'Recu genere par Relais Diaspora (mode securise sans exposition des coordonnees).'
-    )
-  );
+  streamOps.push(...toWinAnsiBytes(footer));
   pushAscii(streamOps, ') Tj\nET\n');
 
   const pdf: number[] = [];
@@ -286,6 +248,49 @@ export function buildReceiptPdfBytes(
   return new Uint8Array(pdf);
 }
 
+export function buildReceiptPdfBytes(
+  payment: PaymentItem,
+  branding: ReceiptBranding = DEFAULT_BRANDING,
+  exportedAtIso: string = new Date().toISOString(),
+  signatureRaster: PdfRasterImage | null = null
+): Uint8Array {
+  const operationDateTime = formatReceiptDateTime(payment.created_at);
+  const emissionDateTime = formatReceiptDateTime(exportedAtIso);
+
+  const rows: PdfRow[] = [
+    {
+      label: 'Mission',
+      value: `${payment.mission_reference} - ${payment.mission_title}`,
+      bold: true,
+    },
+    { label: 'Etat du sequestre', value: payment.state },
+    {
+      label: 'Methode',
+      value: payment.method === 'card' ? 'Carte bancaire (PSP)' : 'Mobile Money',
+    },
+    { label: 'Montant mission', value: `${payment.amount_xof.toLocaleString('fr-FR')} FCFA` },
+    { label: 'Frais plateforme', value: `${payment.fee_xof.toLocaleString('fr-FR')} FCFA` },
+    {
+      label: 'Total regle',
+      value: `${payment.total_xof.toLocaleString('fr-FR')} FCFA`,
+      bold: true,
+    },
+    { label: 'Taux de change', value: payment.exchange_rate_note },
+    { label: 'Reference versement', value: payment.payout_reference ?? 'En attente de liberation' },
+    { label: 'Date & heure operation', value: operationDateTime },
+    { label: 'Date & heure emission', value: emissionDateTime, bold: true },
+  ];
+
+  return buildKeyValuePdfBytes({
+    title: 'Relais Diaspora - Recu de paiement securise',
+    rows,
+    footer: 'Recu genere par Relais Diaspora (mode securise sans exposition des coordonnees).',
+    branding,
+    includeSignature: true,
+    signatureRaster,
+  });
+}
+
 export async function downloadReceiptPdf(
   payment: PaymentItem,
   branding: ReceiptBranding = DEFAULT_BRANDING,
@@ -295,6 +300,68 @@ export async function downloadReceiptPdf(
   const bytes = buildReceiptPdfBytes(payment, branding, exportedAtIso, raster);
   const blob = new Blob([bytes as unknown as BlobPart], { type: 'application/pdf' });
   triggerBlobDownload(blob, `${receiptSlug(payment)}.pdf`);
+}
+
+export function buildPersonalDataPdfBytes(data: Record<string, unknown>): Uint8Array {
+  const profile = (data.profile ?? {}) as Record<string, unknown>;
+  const requests = Array.isArray(data.requests) ? data.requests : [];
+  const missions = Array.isArray(data.missions) ? data.missions : [];
+  const payments = Array.isArray(data.payments) ? data.payments : [];
+  const notifications = Array.isArray(data.notifications) ? data.notifications : [];
+  const exportedAt =
+    typeof data.exported_at === 'string'
+      ? formatReceiptDateTime(data.exported_at)
+      : formatReceiptDateTime(new Date().toISOString());
+
+  const reqRefs = requests
+    .map((r) => String((r as { reference?: string }).reference ?? ''))
+    .filter(Boolean)
+    .slice(0, 6)
+    .join(', ');
+  const missionRefs = missions
+    .map((m) => String((m as { reference?: string }).reference ?? ''))
+    .filter(Boolean)
+    .slice(0, 6)
+    .join(', ');
+
+  const rows: PdfRow[] = [
+    {
+      label: 'Reference legale',
+      value: String(data.law_reference ?? 'Loi n 2019-014 (protection des donnees)'),
+      bold: true,
+    },
+    { label: 'Date & heure export', value: exportedAt, bold: true },
+    { label: 'Pseudonyme', value: String(profile.pseudonym ?? '-') },
+    { label: 'Role', value: String(profile.role ?? '-') },
+    { label: 'Verification KYC', value: String(profile.verification_status ?? '-') },
+    { label: 'Note moyenne', value: `${String(profile.rating_average ?? 5)} / 5` },
+    {
+      label: 'Demandes publiees',
+      value: `${requests.length}${reqRefs ? ` (${reqRefs})` : ''}`,
+    },
+    {
+      label: 'Missions liees',
+      value: `${missions.length}${missionRefs ? ` (${missionRefs})` : ''}`,
+    },
+    { label: 'Paiements enregistres', value: `${payments.length}` },
+    { label: 'Notifications', value: `${notifications.length}` },
+  ];
+
+  return buildKeyValuePdfBytes({
+    title: 'Relais Diaspora - Export des donnees personnelles',
+    rows,
+    footer: 'Document PDF genere conformement a la Loi n 2019-014 sans fuite de coordonnees.',
+    includeSignature: false,
+  });
+}
+
+export function downloadPersonalDataPdf(
+  data: Record<string, unknown>,
+  userId: string | number = 'me'
+): void {
+  const bytes = buildPersonalDataPdfBytes(data);
+  const blob = new Blob([bytes as unknown as BlobPart], { type: 'application/pdf' });
+  triggerBlobDownload(blob, `relais-diaspora-donnees-${userId}.pdf`);
 }
 
 function escapeXml(value: string): string {
@@ -323,6 +390,16 @@ function writeU16(arr: number[], v: number): void {
 
 function writeU32(arr: number[], v: number): void {
   arr.push(v & 0xff, (v >>> 8) & 0xff, (v >>> 16) & 0xff, (v >>> 24) & 0xff);
+}
+
+function colLetters(index: number): string {
+  let n = index;
+  let out = '';
+  do {
+    out = String.fromCharCode(65 + (n % 26)) + out;
+    n = Math.floor(n / 26) - 1;
+  } while (n >= 0);
+  return out;
 }
 
 function createStoredZip(entries: Array<{ name: string; content: string }>): Uint8Array {
@@ -385,40 +462,19 @@ function createStoredZip(entries: Array<{ name: string; content: string }>): Uin
   return new Uint8Array(out);
 }
 
-export function buildReceiptXlsxBytes(
-  payment: PaymentItem,
-  branding: ReceiptBranding = DEFAULT_BRANDING,
-  exportedAtIso: string = new Date().toISOString()
-): Uint8Array {
-  const rows: Array<[string, string | number]> = [
-    ['Plateforme', 'Relais Diaspora'],
-    ['Référence mission', payment.mission_reference],
-    ['Mission', payment.mission_title],
-    ['État du séquestre', payment.state],
-    ['Méthode', payment.method],
-    ['Montant mission (FCFA)', payment.amount_xof],
-    ['Frais plateforme (FCFA)', payment.fee_xof],
-    ['Total payé (FCFA)', payment.total_xof],
-    ['Taux appliqué', payment.exchange_rate_note],
-    ['Référence versement', payment.payout_reference ?? '-'],
-    ['Date et heure opération', formatReceiptDateTime(payment.created_at)],
-    ['Date et heure émission', formatReceiptDateTime(exportedAtIso)],
-    ['Signataire', branding.receipt_signer_name || DEFAULT_BRANDING.receipt_signer_name],
-    ['Fonction', branding.receipt_signer_title || DEFAULT_BRANDING.receipt_signer_title],
-    [
-      'Signature importée',
-      branding.receipt_signature_data_url ? 'Oui' : 'Signature électronique par défaut',
-    ],
-  ];
-
+function buildTabularXlsxBytes(sheetName: string, rows: Array<Array<string | number>>): Uint8Array {
   const rowsXml = rows
-    .map(([label, val], idx) => {
-      const r = idx + 1;
-      const cellB =
-        typeof val === 'number'
-          ? `<c r="B${r}" t="n"><v>${val}</v></c>`
-          : `<c r="B${r}" t="inlineStr"><is><t>${escapeXml(String(val))}</t></is></c>`;
-      return `<row r="${r}"><c r="A${r}" t="inlineStr"><is><t>${escapeXml(label)}</t></is></c>${cellB}</row>`;
+    .map((cells, rIdx) => {
+      const r = rIdx + 1;
+      const cellsXml = cells
+        .map((val, cIdx) => {
+          const ref = `${colLetters(cIdx)}${r}`;
+          return typeof val === 'number'
+            ? `<c r="${ref}" t="n"><v>${val}</v></c>`
+            : `<c r="${ref}" t="inlineStr"><is><t>${escapeXml(String(val))}</t></is></c>`;
+        })
+        .join('');
+      return `<row r="${r}">${cellsXml}</row>`;
     })
     .join('');
 
@@ -446,7 +502,7 @@ export function buildReceiptXlsxBytes(
   const workbook =
     '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
     '<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">' +
-    '<sheets><sheet name="Recu" sheetId="1" r:id="rId1"/></sheets>' +
+    `<sheets><sheet name="${escapeXml(sheetName)}" sheetId="1" r:id="rId1"/></sheets>` +
     '</workbook>';
 
   const wbRels =
@@ -464,6 +520,33 @@ export function buildReceiptXlsxBytes(
   ]);
 }
 
+export function buildReceiptXlsxBytes(
+  payment: PaymentItem,
+  branding: ReceiptBranding = DEFAULT_BRANDING,
+  exportedAtIso: string = new Date().toISOString()
+): Uint8Array {
+  return buildTabularXlsxBytes('Recu', [
+    ['Plateforme', 'Relais Diaspora'],
+    ['Référence mission', payment.mission_reference],
+    ['Mission', payment.mission_title],
+    ['État du séquestre', payment.state],
+    ['Méthode', payment.method],
+    ['Montant mission (FCFA)', payment.amount_xof],
+    ['Frais plateforme (FCFA)', payment.fee_xof],
+    ['Total payé (FCFA)', payment.total_xof],
+    ['Taux appliqué', payment.exchange_rate_note],
+    ['Référence versement', payment.payout_reference ?? '-'],
+    ['Date et heure opération', formatReceiptDateTime(payment.created_at)],
+    ['Date et heure émission', formatReceiptDateTime(exportedAtIso)],
+    ['Signataire', branding.receipt_signer_name || DEFAULT_BRANDING.receipt_signer_name],
+    ['Fonction', branding.receipt_signer_title || DEFAULT_BRANDING.receipt_signer_title],
+    [
+      'Signature importée',
+      branding.receipt_signature_data_url ? 'Oui' : 'Signature électronique par défaut',
+    ],
+  ]);
+}
+
 export function downloadReceiptExcel(
   payment: PaymentItem,
   branding: ReceiptBranding = DEFAULT_BRANDING,
@@ -474,4 +557,28 @@ export function downloadReceiptExcel(
     type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
   });
   triggerBlobDownload(blob, `${receiptSlug(payment)}.xlsx`);
+}
+
+export function buildLedgerXlsxBytes(entries: LedgerEntryItem[]): Uint8Array {
+  const rows: Array<Array<string | number>> = [
+    ['ID', 'Mission', 'Transition', 'Evenement', 'Montant (FCFA)', 'Sens', 'Date & heure'],
+    ...entries.map((e) => [
+      e.id,
+      e.mission_reference,
+      `${e.from_state ?? '-'} -> ${e.to_state}`,
+      e.event_type,
+      e.amount_xof,
+      e.direction,
+      formatReceiptDateTime(e.created_at),
+    ]),
+  ];
+  return buildTabularXlsxBytes('Journal', rows);
+}
+
+export function downloadLedgerExcel(entries: LedgerEntryItem[]): void {
+  const bytes = buildLedgerXlsxBytes(entries);
+  const blob = new Blob([bytes as unknown as BlobPart], {
+    type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  });
+  triggerBlobDownload(blob, 'relais-diaspora-journal.xlsx');
 }

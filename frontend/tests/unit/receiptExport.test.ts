@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
+  buildLedgerXlsxBytes,
+  buildPersonalDataPdfBytes,
   buildReceiptPdfBytes,
   buildReceiptXlsxBytes,
   formatReceiptDateTime,
@@ -53,5 +55,41 @@ describe('Receipt PDF and Excel exports', () => {
     expect(decoded).toContain('Koffi Mensah');
     expect(decoded).toContain(formatReceiptDateTime(samplePayment.created_at));
     expect(decoded).toContain(formatReceiptDateTime(exportedAt));
+  });
+
+  it('builds a valid PDF for Loi n° 2019-014 personal data export and .xlsx for ledger', () => {
+    const pdfBytes = buildPersonalDataPdfBytes({
+      exported_at: '2026-12-03T20:11:56Z',
+      law_reference: 'Loi n° 2019-014',
+      profile: { pseudonym: 'Akouvi D.', role: 'client', verification_status: 'approved' },
+      requests: [{ reference: '#REQ-201' }],
+      missions: [],
+      payments: [],
+      notifications: [],
+    });
+    const pdfText = new TextDecoder('latin1').decode(pdfBytes);
+    expect(pdfText.startsWith('%PDF-1.4')).toBe(true);
+    expect(pdfText).toContain('Akouvi D.');
+    expect(pdfText).toContain('#REQ-201');
+
+    const xlsxBytes = buildLedgerXlsxBytes([
+      {
+        id: 1,
+        payment_id: 501,
+        mission_reference: '#1042',
+        from_state: 'escrowed',
+        to_state: 'closed',
+        event_type: 'mission.closed',
+        amount_xof: 38500,
+        external_event_id: 'evt_1',
+        direction: 'debit',
+        created_at: '2026-12-03T12:00:00Z',
+      },
+    ]);
+    expect(xlsxBytes[0]).toBe(0x50);
+    expect(xlsxBytes[1]).toBe(0x4b);
+    const xlsxText = new TextDecoder('utf-8').decode(xlsxBytes);
+    expect(xlsxText).toContain('mission.closed');
+    expect(xlsxText).toContain('#1042');
   });
 });
