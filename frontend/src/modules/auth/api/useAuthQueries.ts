@@ -1,0 +1,153 @@
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { apiRequest } from '../../../services/api';
+import { clearAccessToken, setAccessToken } from '../../../services/auth';
+import { sanitizePublicUser } from '../../../lib/contactFilter';
+import { useAppStore } from '../../../lib/store';
+import type { PublicUser } from '../../../types/domain';
+import type { AuthResponse, LoginPayload, RegisterPayload } from '../types';
+
+export function useCurrentUser() {
+  const setCurrentUser = useAppStore((s) => s.setCurrentUser);
+
+  return useQuery<PublicUser | null>({
+    queryKey: ['auth', 'me'],
+    queryFn: async () => {
+      try {
+        const res = await apiRequest<{ user: PublicUser }>('/auth/me');
+        const clean = sanitizePublicUser(res.user);
+        setCurrentUser(clean);
+        return clean;
+      } catch {
+        setCurrentUser(null);
+        return null;
+      }
+    },
+    staleTime: 60_000,
+    retry: false,
+  });
+}
+
+export function useLoginMutation() {
+  const queryClient = useQueryClient();
+  const setCurrentUser = useAppStore((s) => s.setCurrentUser);
+
+  return useMutation({
+    mutationFn: async (payload: LoginPayload) => {
+      const res = await apiRequest<AuthResponse>('/auth/login', {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      });
+      if (res.access_token || res.token) {
+        setAccessToken(res.access_token ?? res.token ?? null);
+      }
+      const clean = sanitizePublicUser(res.user);
+      setCurrentUser(clean);
+      return clean;
+    },
+    onSuccess: (clean) => {
+      queryClient.setQueryData(['auth', 'me'], clean);
+    },
+  });
+}
+
+export function useRegisterMutation() {
+  const setCurrentUser = useAppStore((s) => s.setCurrentUser);
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: async (payload: RegisterPayload) => {
+      const res = await apiRequest<AuthResponse>('/auth/register', {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      });
+      if (res.access_token || res.token) {
+        setAccessToken(res.access_token ?? res.token ?? null);
+      }
+      const clean = sanitizePublicUser(res.user);
+      setCurrentUser(clean);
+      return clean;
+    },
+    onSuccess: (clean) => {
+      queryClient.setQueryData(['auth', 'me'], clean);
+    },
+  });
+}
+
+export function useVerifyOtpMutation() {
+  const setCurrentUser = useAppStore((s) => s.setCurrentUser);
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: async (code: string) => {
+      const res = await apiRequest<AuthResponse>('/auth/verify-otp', {
+        method: 'POST',
+        body: JSON.stringify({ code }),
+      });
+      if (res.access_token || res.token) {
+        setAccessToken(res.access_token ?? res.token ?? null);
+      }
+      const clean = sanitizePublicUser(res.user);
+      setCurrentUser(clean);
+      return clean;
+    },
+    onSuccess: (clean) => {
+      queryClient.setQueryData(['auth', 'me'], clean);
+    },
+  });
+}
+
+export function useKycUploadMutation() {
+  const setCurrentUser = useAppStore((s) => s.setCurrentUser);
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: async (payload: { documentPreview: string; fileName: string }) => {
+      const res = await apiRequest<{ user: PublicUser }>('/auth/kyc', {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      });
+      const clean = sanitizePublicUser(res.user);
+      setCurrentUser(clean);
+      return clean;
+    },
+    onSuccess: (clean) => {
+      queryClient.setQueryData(['auth', 'me'], clean);
+    },
+  });
+}
+
+export function useLogoutMutation() {
+  const setCurrentUser = useAppStore((s) => s.setCurrentUser);
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: async () => {
+      await apiRequest('/auth/logout', { method: 'POST' });
+    },
+    onSettled: () => {
+      clearAccessToken();
+      setCurrentUser(null);
+      queryClient.clear();
+    },
+  });
+}
+
+export function usePrivacyActions() {
+  const setCurrentUser = useAppStore((s) => s.setCurrentUser);
+  const queryClient = useQueryClient();
+
+  const exportData = useMutation({
+    mutationFn: () => apiRequest<Record<string, unknown>>('/me/privacy/export'),
+  });
+
+  const anonymizeAccount = useMutation({
+    mutationFn: () => apiRequest('/me/privacy/anonymize', { method: 'POST' }),
+    onSuccess: () => {
+      clearAccessToken();
+      setCurrentUser(null);
+      queryClient.clear();
+    },
+  });
+
+  return { exportData, anonymizeAccount };
+}

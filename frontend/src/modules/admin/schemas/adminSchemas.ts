@@ -1,0 +1,11 @@
+import { z } from 'zod';
+
+export const platformSettingsSchema = z.object({
+  recidive_threshold: z.number().int().min(1).max(20),
+  recidive_window_days: z.number().int().min(1).max(90),
+  dispute_timeout_hours: z.number().int().min(12).max(720),
+  retention_months: z.number().int().min(3).max(120),
+  commission_percent: z.number().min(0).max(25),
+});
+
+export type PlatformSettingsValues = z.infer<typeof platformSettingsSchema>;
