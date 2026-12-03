@@ -11,8 +11,9 @@ export function ProtectedRoute({
   allowedRoles?: UserRole[];
   children: React.ReactNode;
 }) {
-  const user = useAppStore((s) => s.currentUser);
-  const { isLoading } = useCurrentUser();
+  const storeUser = useAppStore((s) => s.currentUser);
+  const { data: queryUser, isLoading } = useCurrentUser();
+  const user = storeUser ?? queryUser ?? null;
 
   if (isLoading && !user) {
     return null;

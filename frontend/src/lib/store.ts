@@ -27,32 +27,42 @@ interface AppUIState {
   setPushEnabled: (enabled: boolean) => void;
 }
 
-export const useAppStore = create<AppUIState>((set) => ({
-  currentUser: null,
-  theme: 'light',
-  currency: 'XOF',
-  language: 'fr',
-  searchQuery: '',
-  queuedCount: 0,
-  toast: null,
-  pushEnabled: false,
-  setCurrentUser: (currentUser) => set({ currentUser }),
-  toggleTheme: () =>
-    set((state) => {
-      const next = state.theme === 'light' ? 'dark' : 'light';
-      if (typeof document !== 'undefined') {
-        document.documentElement.classList.toggle('dark', next === 'dark');
-      }
-      return { theme: next };
-    }),
-  setCurrency: (currency) => set({ currency }),
-  setLanguage: (language) => {
-    void i18n.changeLanguage(language);
-    set({ language });
-  },
-  setSearchQuery: (searchQuery) => set({ searchQuery }),
-  setQueuedCount: (queuedCount) => set({ queuedCount }),
-  showToast: (message, tone = 'info') => set({ toast: { message, tone } }),
-  clearToast: () => set({ toast: null }),
-  setPushEnabled: (pushEnabled) => set({ pushEnabled }),
-}));
+function createAppStore() {
+  return create<AppUIState>((set) => ({
+    currentUser: null,
+    theme: 'light',
+    currency: 'XOF',
+    language: 'fr',
+    searchQuery: '',
+    queuedCount: 0,
+    toast: null,
+    pushEnabled: false,
+    setCurrentUser: (currentUser) => set({ currentUser }),
+    toggleTheme: () =>
+      set((state) => {
+        const next = state.theme === 'light' ? 'dark' : 'light';
+        if (typeof document !== 'undefined') {
+          document.documentElement.classList.toggle('dark', next === 'dark');
+        }
+        return { theme: next };
+      }),
+    setCurrency: (currency) => set({ currency }),
+    setLanguage: (language) => {
+      void i18n.changeLanguage(language);
+      set({ language });
+    },
+    setSearchQuery: (searchQuery) => set({ searchQuery }),
+    setQueuedCount: (queuedCount) => set({ queuedCount }),
+    showToast: (message, tone = 'info') => set({ toast: { message, tone } }),
+    clearToast: () => set({ toast: null }),
+    setPushEnabled: (pushEnabled) => set({ pushEnabled }),
+  }));
+}
+
+type AppStoreHook = ReturnType<typeof createAppStore>;
+const globalStoreHolder = globalThis as { __RELAIS_APP_STORE__?: AppStoreHook };
+
+export const useAppStore: AppStoreHook =
+  !import.meta.env.VITEST && globalStoreHolder.__RELAIS_APP_STORE__
+    ? globalStoreHolder.__RELAIS_APP_STORE__
+    : (globalStoreHolder.__RELAIS_APP_STORE__ = createAppStore());

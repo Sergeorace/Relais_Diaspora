@@ -701,7 +701,11 @@ function createInitialDb(): MockDbState {
   };
 }
 
-let db: MockDbState = createInitialDb();
+const globalDbHolder = globalThis as { __RELAIS_MOCK_DB__?: MockDbState };
+let db: MockDbState =
+  !import.meta.env.VITEST && globalDbHolder.__RELAIS_MOCK_DB__
+    ? globalDbHolder.__RELAIS_MOCK_DB__
+    : (globalDbHolder.__RELAIS_MOCK_DB__ = createInitialDb());
 
 export function getMockDb(): MockDbState {
   return db;
@@ -709,6 +713,7 @@ export function getMockDb(): MockDbState {
 
 export function resetMockDb(): MockDbState {
   db = createInitialDb();
+  globalDbHolder.__RELAIS_MOCK_DB__ = db;
   return db;
 }
 
