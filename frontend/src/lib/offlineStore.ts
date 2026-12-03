@@ -2,7 +2,7 @@ import { openDB } from 'idb';
 import type { ChatMessageItem, MissionItem, QueuedOfflineAction } from '../types/domain';
 
 const DB_NAME = 'relais-diaspora-offline';
-const DB_VERSION = 1;
+const DB_VERSION = 2;
 
 async function getDb() {
   if (typeof indexedDB === 'undefined') return null;
@@ -11,8 +11,42 @@ async function getDb() {
       if (!db.objectStoreNames.contains('missions')) db.createObjectStore('missions');
       if (!db.objectStoreNames.contains('messages')) db.createObjectStore('messages');
       if (!db.objectStoreNames.contains('queue')) db.createObjectStore('queue', { keyPath: 'id' });
+      if (!db.objectStoreNames.contains('meta')) db.createObjectStore('meta');
     },
   });
+}
+
+export interface PersistedNotificationReadState {
+  readIds: number[];
+  readAllBeforeMs: number;
+}
+
+export async function getPersistedNotificationReadState(): Promise<PersistedNotificationReadState> {
+  const db = await getDb().catch(() => null);
+  if (!db) return { readIds: [], readAllBeforeMs: 0 };
+  const saved = await db.get('meta', 'notif_read_state').catch(() => null);
+  return saved && typeof saved === 'object'
+    ? (saved as PersistedNotificationReadState)
+    : { readIds: [], readAllBeforeMs: 0 };
+}
+
+export async function savePersistedNotificationReadIds(ids: number[]): Promise<void> {
+  const db = await getDb().catch(() => null);
+  if (!db) return;
+  const current = await getPersistedNotificationReadState();
+  const merged = Array.from(new Set([...current.readIds, ...ids])).slice(-200);
+  await db.put('meta', { ...current, readIds: merged }, 'notif_read_state');
+}
+
+export async function savePersistedNotificationReadAll(): Promise<void> {
+  const db = await getDb().catch(() => null);
+  if (!db) return;
+  const current = await getPersistedNotificationReadState();
+  await db.put(
+    'meta',
+    { readIds: current.readIds, readAllBeforeMs: Date.now() },
+    'notif_read_state'
+  );
 }
 
 export async function cacheMissions(missions: MissionItem[]): Promise<void> {

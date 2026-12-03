@@ -1,4 +1,9 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import {
+  getPersistedNotificationReadState,
+  savePersistedNotificationReadAll,
+  savePersistedNotificationReadIds,
+} from '../lib/offlineStore';
 import { apiRequest } from '../services/api';
 import type { AppNotificationItem } from '../types/domain';
 
@@ -32,8 +37,20 @@ export function useNotifications() {
     queryKey: ['notifications'],
     queryFn: async () => {
       try {
-        const res = await apiRequest<{ data: AppNotificationItem[] }>('/notifications');
-        return res.data;
+        const [res, persisted] = await Promise.all([
+          apiRequest<{ data: AppNotificationItem[] }>('/notifications'),
+          getPersistedNotificationReadState(),
+        ]);
+        const readSet = new Set(persisted.readIds);
+        return res.data.map((n) => {
+          const ts = Date.parse(n.created_at);
+          const readByTimestamp =
+            persisted.readAllBeforeMs > 0 && !Number.isNaN(ts) && ts <= persisted.readAllBeforeMs;
+          return {
+            ...n,
+            read: n.read || readSet.has(n.id) || readByTimestamp,
+          };
+        });
       } catch {
         return [];
       }
@@ -45,7 +62,10 @@ export function useNotifications() {
 export function useMarkNotificationReadMutation() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (id: number) => apiRequest(`/notifications/${id}/read`, { method: 'POST' }),
+    mutationFn: async (id: number) => {
+      await savePersistedNotificationReadIds([id]);
+      return apiRequest(`/notifications/${id}/read`, { method: 'POST' });
+    },
     onSuccess: (_data, id) => {
       queryClient.setQueryData<AppNotificationItem[]>(['notifications'], (old = []) =>
         old.map((n) => (n.id === id ? { ...n, read: true } : n))
@@ -57,7 +77,12 @@ export function useMarkNotificationReadMutation() {
 export function useMarkAllNotificationsReadMutation() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: () => apiRequest('/notifications/read-all', { method: 'POST' }),
+    mutationFn: async () => {
+      const existing = queryClient.getQueryData<AppNotificationItem[]>(['notifications']) ?? [];
+      await savePersistedNotificationReadIds(existing.map((n) => n.id));
+      await savePersistedNotificationReadAll();
+      return apiRequest('/notifications/read-all', { method: 'POST' });
+    },
     onSuccess: () => {
       queryClient.setQueryData<AppNotificationItem[]>(['notifications'], (old = []) =>
         old.map((n) => ({ ...n, read: true }))

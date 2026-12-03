@@ -21,12 +21,21 @@ test.describe('Relais Diaspora — Vérification complète inter-pages', () => {
     await page.getByRole('button', { name: /Valider le code/i }).click();
     await expect(page).toHaveURL(/\/dashboard/);
 
-    // 2. Cloche de notifications interactive + redirection
+    // 2. Cloche de notifications interactive + persistance après actualisation F5
     await page.getByRole('button', { name: /Notifications/i }).click();
     await expect(page.getByRole('button', { name: /Tester une notification/i })).toBeVisible();
     await page.getByRole('button', { name: /Tester une notification/i }).click();
     await expect(page.getByText(/Alerte Relais Diaspora/i)).toBeVisible();
     await page.getByRole('button', { name: /Tout marquer lu/i }).click();
+    await expect(page.getByRole('button', { name: /Tout marquer lu/i })).toHaveCount(0);
+
+    await page.reload();
+    await expect(page).toHaveURL(/\/dashboard/);
+    const bellBtn = page.getByRole('button', { name: /Notifications/i });
+    await expect(bellBtn).toBeVisible();
+    await bellBtn.click();
+    await expect(page.getByRole('button', { name: /Tout marquer lu/i })).toHaveCount(0);
+    await page.keyboard.press('Escape');
 
     // 3. Création de demande Maison (carte zone floue) -> Détail demande
     await page.locator('a[href="/requests/new"]').first().click();
