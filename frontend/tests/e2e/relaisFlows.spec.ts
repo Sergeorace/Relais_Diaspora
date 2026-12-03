@@ -1,10 +1,10 @@
 import { expect, test } from '@playwright/test';
 
-test.describe('Relais Diaspora E2E flows', () => {
-  test('inscription, création de demande, acceptation offre, suivi, paiement et chat', async ({
+test.describe('Relais Diaspora — Vérification complète inter-pages', () => {
+  test('parcours Client : inscription, notifications, demande, offres, mission, appel, chat, paiements, profil', async ({
     page,
   }) => {
-    // 1. Landing & Registration (Client 2 steps: form -> OTP 123456)
+    // 1. Landing -> Inscription -> OTP -> Dashboard
     await page.goto('/');
     await expect(page.getByRole('heading', { name: /Votre pays, à portée de main/i })).toBeVisible({
       timeout: 15_000,
@@ -21,30 +21,126 @@ test.describe('Relais Diaspora E2E flows', () => {
     await page.getByRole('button', { name: /Valider le code/i }).click();
     await expect(page).toHaveURL(/\/dashboard/);
 
-    // 2. Create Request
+    // 2. Cloche de notifications interactive + redirection
+    await page.getByRole('button', { name: /Notifications/i }).click();
+    await expect(page.getByRole('button', { name: /Tester une notification/i })).toBeVisible();
+    await page.getByRole('button', { name: /Tester une notification/i }).click();
+    await expect(page.getByText(/Alerte Relais Diaspora/i)).toBeVisible();
+    await page.getByRole('button', { name: /Tout marquer lu/i }).click();
+
+    // 3. Création de demande Maison (carte zone floue) -> Détail demande
     await page.locator('a[href="/requests/new"]').first().click();
-    await page.getByLabel(/Titre de l’annonce/i).fill('Course Pharmacie Tokoin E2E');
-    await page.locator('textarea').fill('Ordonnance familiale urgente sans contact direct.');
-    await page.getByRole('button', { name: /Publier ma demande/i }).click();
+    await page.getByRole('button', { name: /^Maison$/i }).click();
+    await expect(page.getByText(/L’adresse complète n’est visible que/i)).toBeVisible();
+    await page.getByLabel(/Titre de l’annonce/i).fill('Visite maison Bè E2E');
+    await page.locator('textarea').fill('Vérification mensuelle portail et compteur CEET.');
+    await page.getByRole('button', { name: /Publier l’annonce/i }).click();
     await expect(page).toHaveURL(/\/requests\/\d+/);
 
-    // 3. Compare offers & accept one -> navigates to Mission tracking
+    // 4. Comparaison d'offres -> Acceptation -> Suivi mission
     await page.locator('a[href="/offers"]').first().click();
     await expect(page.getByText('Intervenant K.')).toBeVisible();
     await page.getByRole('button', { name: /Choisir cette offre/i }).first().click();
     await expect(page).toHaveURL(/\/missions\/\d+/);
     await expect(page.getByText(/Code de remise/i)).toBeVisible();
 
-    // 4. Mission chat + anti-contact warning
+    // 5. Appel audio LiveKit -> Raccrocher -> Retour mission
+    await page.locator('a[href*="/call/"]').first().click();
+    await expect(page).toHaveURL(/\/call\/\d+/);
+    await expect(page.getByText(/Appel dans l’application/i)).toBeVisible();
+    await page.getByRole('button', { name: /Raccrocher/i }).click();
+    await expect(page).toHaveURL(/\/missions\/\d+/);
+
+    // 6. Messagerie + détection de numéro bloqué
     await page.locator('a[href^="/messages/"]').first().click();
     await expect(page).toHaveURL(/\/messages\/\d+/);
     await page.getByPlaceholder(/Écrire un message/i).fill('Mon WhatsApp est +228 90 12 34 56');
     await page.getByRole('button', { name: /Envoyer/i }).click();
     await expect(page.getByText(/Contact masqué/i).first()).toBeVisible();
 
-    // 5. Payments escrow screen
+    // 7. Paiements séquestre + boutons reçus JSON / PDF / Excel
     await page.locator('a[href="/payments"]').first().click();
     await expect(page.getByText(/Paiement sécurisé/i)).toBeVisible();
-    await expect(page.getByText(/1 EUR = 655,96 FCFA/i).first()).toBeVisible();
+    await expect(page.getByRole('button', { name: /^JSON$/i }).first()).toBeVisible();
+    await expect(page.getByRole('button', { name: /^PDF$/i }).first()).toBeVisible();
+    await expect(page.getByRole('button', { name: /^Excel$/i }).first()).toBeVisible();
+
+    // 8. Profil : langue, devise, export données
+    await page.locator('a[href="/profile"]').first().click();
+    await expect(page.getByText(/Mon profil et paramètres/i)).toBeVisible();
+    await page.getByRole('button', { name: /^EUR$/i }).click();
+    await page.getByRole('button', { name: /English/i }).first().click();
+    await expect(page.getByText(/Profile & Settings/i)).toBeVisible();
+  });
+
+  test('parcours Intervenant : missions disponibles, soumission offre, Mes offres, suivi & gains', async ({
+    page,
+  }) => {
+    await page.goto('/login');
+    await expect(page.getByRole('button', { name: /Intervenant · K\./i })).toBeVisible({
+      timeout: 15_000,
+    });
+    await page.getByRole('button', { name: /Intervenant · K\./i }).click();
+    await expect(page).toHaveURL(/\/dashboard/);
+
+    // 1. Missions disponibles -> Faire une offre
+    await page.locator('a[href="/provider/missions"]').first().click();
+    await expect(page).toHaveURL(/\/provider\/missions/);
+    await page.getByRole('button', { name: /Faire une offre/i }).first().click();
+    await page.locator('textarea').fill('Disponible cet après-midi avec reçu photo.');
+    await page.getByRole('button', { name: /Envoyer mon offre/i }).click();
+
+    // 2. Mes offres -> filtres
+    await page.locator('a[href="/provider/offers"]').first().click();
+    await expect(page).toHaveURL(/\/provider\/offers/);
+    await expect(page.getByRole('button', { name: /Toutes/i })).toBeVisible();
+    await page.getByRole('button', { name: /En attente/i }).click();
+
+    // 3. Mission en cours #1042 -> Déclarer étape & valider livraison avec code 482917
+    await page.locator('a[href="/missions"]').first().click();
+    await page.locator('a[href="/missions/1042"]').first().click();
+    await page.getByRole('button', { name: /Je suis en route/i }).click();
+    await page.getByLabel(/Code de remise donné par le client/i).fill('482917');
+    await page.getByRole('button', { name: /Valider la livraison/i }).click();
+    await expect(page.getByText(/Livraison validée par code à usage unique/i)).toBeVisible();
+
+    // 4. Gains intervenant mis à jour
+    await page.locator('a[href="/payments"]').first().click();
+    await expect(page.getByRole('heading', { name: /Mes gains/i })).toBeVisible();
+  });
+
+  test('parcours Modération & Admin : alertes -> restriction utilisateur, litige -> journal, paramètres', async ({
+    page,
+  }) => {
+    await page.goto('/login');
+    await expect(page.getByRole('button', { name: /^Admin$/i })).toBeVisible({
+      timeout: 15_000,
+    });
+    await page.getByRole('button', { name: /^Admin$/i }).click();
+    await expect(page).toHaveURL(/\/admin/);
+
+    // 1. Vue d'ensemble : valider un intervenant en attente (Ama R.)
+    await expect(page.getByText('Ama R.')).toBeVisible();
+    await page.getByRole('button', { name: /^Valider$/i }).first().click();
+
+    // 2. Modération alertes -> Restreindre -> Vérifier dans Utilisateurs -> Lever restriction
+    await page.locator('a[href="/moderation"]').first().click();
+    await expect(page.getByText('Yao B.')).toBeVisible();
+    await page.locator('a[href="/admin/users"]').first().click();
+    await expect(page.getByText('Yao B.')).toBeVisible();
+    await page.getByRole('button', { name: /Lever la restriction/i }).first().click();
+    await expect(page.getByRole('button', { name: /Lever la restriction/i })).toHaveCount(0);
+
+    // 3. Litige #1031 -> Décision tracée -> Vérifier écriture dans Journal
+    await page.locator('a[href="/moderation/disputes"]').first().click();
+    await expect(page.getByText('#1031')).toBeVisible();
+    await page.getByRole('button', { name: /Rembourser le client/i }).first().click();
+
+    await page.locator('a[href="/admin/ledger"]').first().click();
+    await expect(page.getByText(/dispute\.refund_to_client/i)).toBeVisible();
+
+    // 4. Paramètres plateforme
+    await page.locator('a[href="/admin/settings"]').first().click();
+    await page.getByRole('button', { name: /Enregistrer/i }).click();
   });
 });
