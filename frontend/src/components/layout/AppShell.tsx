@@ -43,6 +43,7 @@ const NAV_BY_ROLE: Record<UserRole, NavEntry[]> = {
     { to: '/messages', labelKey: 'nav.messages', icon: MessageSquare },
     { to: '/payments', labelKey: 'nav.payments', icon: Wallet },
     { to: '/notifications', labelKey: 'extra.notifications', icon: Bell },
+    { to: '/settings', labelKey: 'nav.settings', icon: Settings },
     { to: '/profile', labelKey: 'nav.profile', icon: User },
   ],
   intervenant: [
@@ -53,6 +54,7 @@ const NAV_BY_ROLE: Record<UserRole, NavEntry[]> = {
     { to: '/messages', labelKey: 'nav.messages', icon: MessageSquare },
     { to: '/payments', labelKey: 'nav.earnings', icon: Wallet },
     { to: '/notifications', labelKey: 'extra.notifications', icon: Bell },
+    { to: '/settings', labelKey: 'nav.settings', icon: Settings },
     { to: '/profile', labelKey: 'nav.profile', icon: User },
   ],
   responsable: [
@@ -60,6 +62,7 @@ const NAV_BY_ROLE: Record<UserRole, NavEntry[]> = {
     { to: '/moderation/disputes', labelKey: 'nav.disputes', icon: Scale },
     { to: '/missions', labelKey: 'nav.missions', icon: MapPin },
     { to: '/notifications', labelKey: 'extra.notifications', icon: Bell },
+    { to: '/settings', labelKey: 'nav.settings', icon: Settings },
     { to: '/profile', labelKey: 'nav.profile', icon: User },
   ],
   admin: [

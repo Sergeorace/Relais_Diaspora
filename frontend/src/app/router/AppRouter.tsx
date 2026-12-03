@@ -106,6 +106,14 @@ export function AppRoutes() {
           }
         />
         <Route
+          path="/settings"
+          element={
+            <ProtectedRoute>
+              <ProfilePage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
           path="/notifications"
           element={
             <ProtectedRoute>

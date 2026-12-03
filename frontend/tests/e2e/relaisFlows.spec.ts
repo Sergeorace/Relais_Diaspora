@@ -93,8 +93,12 @@ test.describe('Relais Diaspora — Vérification complète inter-pages', () => {
     await expect(page.getByRole('button', { name: /^PDF$/i }).first()).toBeVisible();
     await expect(page.getByRole('button', { name: /^Excel$/i }).first()).toBeVisible();
 
-    // 8. Profil : langue, devise, export données
+    // 8. Paramètres & Profil : langue, devise, export données
+    await page.locator('a[href="/settings"]').first().click();
+    await expect(page).toHaveURL(/\/settings/);
+    await expect(page.getByText(/Mon profil et paramètres/i)).toBeVisible();
     await page.locator('a[href="/profile"]').first().click();
+    await expect(page).toHaveURL(/\/profile/);
     await expect(page.getByText(/Mon profil et paramètres/i)).toBeVisible();
     await page.getByRole('button', { name: /^EUR$/i }).click();
     await page.getByRole('button', { name: /English/i }).first().click();
