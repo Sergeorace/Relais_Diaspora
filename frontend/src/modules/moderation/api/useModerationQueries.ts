@@ -17,7 +17,7 @@ export function useAlertActionMutation() {
   return useMutation({
     mutationFn: async (payload: {
       alertId: number;
-      action: 'warned' | 'dismissed' | 'restricted';
+      action: 'open' | 'warned' | 'dismissed' | 'restricted';
     }) => {
       const res = await apiRequest<{ data: ContactAlertItem }>(
         `/moderation/alerts/${payload.alertId}/action`,

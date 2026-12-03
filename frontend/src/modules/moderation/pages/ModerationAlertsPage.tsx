@@ -1,15 +1,17 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
-import { ShieldAlert, Scale } from 'lucide-react';
+import { RotateCcw, ShieldAlert, Scale } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { AppShell } from '../../../components/layout/AppShell';
 import { Card } from '../../../components/ui/Card';
 import { Badge } from '../../../components/ui/Badge';
 import { Button } from '../../../components/ui/Button';
+import { useAppStore } from '../../../lib/store';
 import { useAlertActionMutation, useModerationAlerts } from '../api/useModerationQueries';
 
 export function ModerationAlertsPage() {
   const { t } = useTranslation();
+  const showToast = useAppStore((s) => s.showToast);
   const { data: alerts = [] } = useModerationAlerts();
   const actionMutation = useAlertActionMutation();
 
@@ -51,7 +53,7 @@ export function ModerationAlertsPage() {
                 </p>
               </div>
 
-              {alert.alert_status === 'open' && (
+              {alert.alert_status === 'open' ? (
                 <div className="flex flex-wrap gap-2">
                   <Button
                     size="sm"
@@ -82,6 +84,20 @@ export function ModerationAlertsPage() {
                     {t('admin.ignore')}
                   </Button>
                 </div>
+              ) : (
+                <Button
+                  size="sm"
+                  variant="outline"
+                  loading={actionMutation.isPending}
+                  onClick={() =>
+                    void actionMutation
+                      .mutateAsync({ alertId: alert.id, action: 'open' })
+                      .then(() => showToast(t('extra.alertRestored'), 'info'))
+                  }
+                >
+                  <RotateCcw className="h-3.5 w-3.5" />
+                  {t('extra.restoreAlert')}
+                </Button>
               )}
             </Card>
           ))}

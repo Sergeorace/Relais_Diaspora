@@ -972,14 +972,26 @@ export const handlers = [
     const alert = db.contactAlerts.find((a) => a.id === id);
     if (!alert) return HttpResponse.json({ message: 'Alerte introuvable' }, { status: 404 });
     const body = (await request.json().catch(() => ({}))) as {
-      action?: 'warned' | 'dismissed' | 'restricted';
+      action?: 'open' | 'warned' | 'dismissed' | 'restricted';
     };
-    alert.alert_status = body.action ?? 'warned';
-    if (body.action === 'restricted') {
+    const nextStatus = body.action ?? 'warned';
+    alert.alert_status = nextStatus;
+    if (nextStatus === 'restricted') {
       const acc = db.accounts.find((a) => a.user.id === alert.user_id);
       if (acc) {
         acc.user.is_restricted = true;
         acc.user.verification_status = 'restricted';
+      }
+    } else if (nextStatus === 'open') {
+      const stillRestricted = db.contactAlerts.some(
+        (a) => a.user_id === alert.user_id && a.alert_status === 'restricted'
+      );
+      if (!stillRestricted) {
+        const acc = db.accounts.find((a) => a.user.id === alert.user_id);
+        if (acc && acc.user.is_restricted) {
+          acc.user.is_restricted = false;
+          acc.user.verification_status = 'approved';
+        }
       }
     }
     return HttpResponse.json({ data: alert });

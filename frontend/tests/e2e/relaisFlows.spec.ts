@@ -162,9 +162,12 @@ test.describe('Relais Diaspora — Vérification complète inter-pages', () => {
     await expect(page.getByText('Ama R.')).toBeVisible();
     await page.getByRole('button', { name: /^Valider$/i }).first().click();
 
-    // 2. Modération alertes -> Restreindre -> Vérifier dans Utilisateurs -> Lever restriction
+    // 2. Modération alertes -> Restaurer alerte -> Lever restriction Utilisateurs
     await page.locator('a[href="/moderation"]').first().click();
     await expect(page.getByText('Yao B.')).toBeVisible();
+    await expect(page.getByRole('button', { name: /^Restaurer$/i }).first()).toBeVisible();
+    await page.getByRole('button', { name: /^Restaurer$/i }).first().click();
+    await expect(page.getByText(/Alerte restaurée/i)).toBeVisible();
     await page.locator('a[href="/admin/users"]').first().click();
     await expect(page.getByText('Yao B.')).toBeVisible();
     await page.getByRole('button', { name: /Lever la restriction/i }).first().click();
