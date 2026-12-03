@@ -143,6 +143,20 @@ export const handlers = [
     return HttpResponse.json({ message: 'Déconnecté.' });
   }),
 
+  http.post('*/api/v1/auth/password', async ({ request }) => {
+    const body = (await request.json().catch(() => ({}))) as {
+      current_password?: string;
+      new_password?: string;
+    };
+    if (!body.new_password || body.new_password.length < 8) {
+      return HttpResponse.json(
+        { message: 'Le nouveau mot de passe doit contenir au moins 8 caractères.' },
+        { status: 422 }
+      );
+    }
+    return HttpResponse.json({ message: 'Mot de passe mis à jour avec succès.' });
+  }),
+
   http.get('*/api/v1/me/privacy/export', () => {
     const db = getMockDb();
     const user = requireUser() ?? db.accounts[0]?.user;
@@ -992,6 +1006,34 @@ export const handlers = [
 
   http.get('*/api/v1/admin/settings', () => {
     return HttpResponse.json({ data: getMockDb().settings });
+  }),
+
+  http.get('*/api/v1/settings/receipt', () => {
+    const s = getMockDb().settings;
+    return HttpResponse.json({
+      data: {
+        receipt_signer_name: s.receipt_signer_name,
+        receipt_signer_title: s.receipt_signer_title,
+        receipt_signature_data_url: s.receipt_signature_data_url ?? null,
+      },
+    });
+  }),
+
+  http.post('*/api/v1/admin/users/:id/password', async ({ params, request }) => {
+    const id = Number(params.id);
+    const db = getMockDb();
+    const acc = db.accounts.find((a) => a.user.id === id);
+    if (!acc) return HttpResponse.json({ message: 'Utilisateur introuvable' }, { status: 404 });
+    const body = (await request.json().catch(() => ({}))) as { new_password?: string };
+    if (!body.new_password || body.new_password.length < 8) {
+      return HttpResponse.json(
+        { message: '8 caractères minimum requis pour le mot de passe.' },
+        { status: 422 }
+      );
+    }
+    return HttpResponse.json({
+      message: `Mot de passe mis à jour pour ${acc.user.pseudonym}.`,
+    });
   }),
 
   http.put('*/api/v1/admin/settings', async ({ request }) => {

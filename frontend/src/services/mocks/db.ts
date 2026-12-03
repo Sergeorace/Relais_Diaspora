@@ -663,6 +663,9 @@ function createInitialDb(): MockDbState {
       dispute_timeout_hours: 72,
       retention_months: 12,
       commission_percent: 5,
+      receipt_signer_name: 'Amélé Rolande GOLI',
+      receipt_signer_title: 'Direction · Relais Diaspora',
+      receipt_signature_data_url: null,
     },
     notifications: [
       {

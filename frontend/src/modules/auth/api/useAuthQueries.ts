@@ -149,5 +149,13 @@ export function usePrivacyActions() {
     },
   });
 
-  return { exportData, anonymizeAccount };
+  const changePassword = useMutation({
+    mutationFn: (payload: { current_password: string; new_password: string }) =>
+      apiRequest<{ message: string }>('/auth/password', {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      }),
+  });
+
+  return { exportData, anonymizeAccount, changePassword };
 }

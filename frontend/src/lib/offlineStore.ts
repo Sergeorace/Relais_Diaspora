@@ -1,5 +1,10 @@
 import { openDB } from 'idb';
-import type { ChatMessageItem, MissionItem, QueuedOfflineAction } from '../types/domain';
+import type {
+  ChatMessageItem,
+  MissionItem,
+  QueuedOfflineAction,
+  ReceiptBranding,
+} from '../types/domain';
 
 const DB_NAME = 'relais-diaspora-offline';
 const DB_VERSION = 2;
@@ -47,6 +52,27 @@ export async function savePersistedNotificationReadAll(): Promise<void> {
     { readIds: current.readIds, readAllBeforeMs: Date.now() },
     'notif_read_state'
   );
+}
+
+const DEFAULT_BRANDING: ReceiptBranding = {
+  receipt_signer_name: 'Amélé Rolande GOLI',
+  receipt_signer_title: 'Direction · Relais Diaspora',
+  receipt_signature_data_url: null,
+};
+
+export async function getPersistedReceiptBranding(): Promise<ReceiptBranding> {
+  const db = await getDb().catch(() => null);
+  if (!db) return DEFAULT_BRANDING;
+  const saved = await db.get('meta', 'receipt_branding').catch(() => null);
+  return saved && typeof saved === 'object'
+    ? { ...DEFAULT_BRANDING, ...(saved as ReceiptBranding) }
+    : DEFAULT_BRANDING;
+}
+
+export async function savePersistedReceiptBranding(branding: ReceiptBranding): Promise<void> {
+  const db = await getDb().catch(() => null);
+  if (!db) return;
+  await db.put('meta', branding, 'receipt_branding');
 }
 
 export async function cacheMissions(missions: MissionItem[]): Promise<void> {

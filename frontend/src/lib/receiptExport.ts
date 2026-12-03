@@ -1,4 +1,26 @@
-import type { PaymentItem } from '../types/domain';
+import type { PaymentItem, ReceiptBranding } from '../types/domain';
+
+const DEFAULT_BRANDING: ReceiptBranding = {
+  receipt_signer_name: 'Amélé Rolande GOLI',
+  receipt_signer_title: 'Direction · Relais Diaspora',
+  receipt_signature_data_url: null,
+};
+
+export function formatReceiptDateTime(iso: string): string {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return iso;
+  const d = new Intl.DateTimeFormat('fr-FR', {
+    day: '2-digit',
+    month: '2-digit',
+    year: 'numeric',
+  }).format(date);
+  const t = new Intl.DateTimeFormat('fr-FR', {
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+  }).format(date);
+  return `${d} ${t}`;
+}
 
 export function triggerBlobDownload(blob: Blob, filename: string): void {
   const url = URL.createObjectURL(blob);
@@ -12,17 +34,34 @@ export function triggerBlobDownload(blob: Blob, filename: string): void {
   window.setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-function triggerDownload(blob: Blob, filename: string): void {
-  triggerBlobDownload(blob, filename);
-}
-
 function receiptSlug(payment: PaymentItem): string {
   return `recu-${payment.mission_reference.replace('#', '')}`;
 }
 
-export function downloadReceiptJson(payment: PaymentItem): void {
-  const blob = new Blob([JSON.stringify(payment, null, 2)], { type: 'application/json' });
-  triggerDownload(blob, `${receiptSlug(payment)}.json`);
+export function downloadReceiptJson(
+  payment: PaymentItem,
+  branding: ReceiptBranding = DEFAULT_BRANDING,
+  exportedAtIso: string = new Date().toISOString()
+): void {
+  const payload = {
+    plateforme: 'Relais Diaspora',
+    reference_mission: payment.mission_reference,
+    mission: payment.mission_title,
+    etat_sequestre: payment.state,
+    methode: payment.method,
+    montant_mission_fcfa: payment.amount_xof,
+    frais_plateforme_fcfa: payment.fee_xof,
+    total_paye_fcfa: payment.total_xof,
+    taux_change: payment.exchange_rate_note,
+    reference_versement: payment.payout_reference,
+    date_heure_operation: formatReceiptDateTime(payment.created_at),
+    date_heure_emission: formatReceiptDateTime(exportedAtIso),
+    signataire: branding.receipt_signer_name,
+    fonction_signataire: branding.receipt_signer_title,
+    signature_importee: Boolean(branding.receipt_signature_data_url),
+  };
+  const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+  triggerBlobDownload(blob, `${receiptSlug(payment)}.json`);
 }
 
 function toWinAnsiBytes(str: string): number[] {
@@ -47,7 +86,62 @@ function pushAscii(buf: number[], text: string): void {
   }
 }
 
-export function buildReceiptPdfBytes(payment: PaymentItem): Uint8Array {
+export interface PdfRasterImage {
+  width: number;
+  height: number;
+  rgbBytes: Uint8Array;
+}
+
+async function rasterizeSignatureForPdf(
+  dataUrl: string | null | undefined
+): Promise<PdfRasterImage | null> {
+  if (!dataUrl || typeof document === 'undefined' || typeof Image === 'undefined') {
+    return null;
+  }
+  return new Promise((resolve) => {
+    const img = new Image();
+    img.onload = () => {
+      try {
+        const targetW = 180;
+        const ratio = img.width > 0 ? img.height / img.width : 0.35;
+        const targetH = Math.max(32, Math.min(72, Math.round(targetW * ratio)));
+        const canvas = document.createElement('canvas');
+        canvas.width = targetW;
+        canvas.height = targetH;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) {
+          resolve(null);
+          return;
+        }
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(0, 0, targetW, targetH);
+        ctx.drawImage(img, 0, 0, targetW, targetH);
+        const rgba = ctx.getImageData(0, 0, targetW, targetH).data;
+        const rgb = new Uint8Array(targetW * targetH * 3);
+        for (let i = 0, j = 0; i < rgba.length; i += 4, j += 3) {
+          rgb[j] = rgba[i];
+          rgb[j + 1] = rgba[i + 1];
+          rgb[j + 2] = rgba[i + 2];
+        }
+        resolve({ width: targetW, height: targetH, rgbBytes: rgb });
+      } catch {
+        resolve(null);
+      }
+    };
+    img.onerror = () => resolve(null);
+    img.src = dataUrl;
+  });
+}
+
+export function buildReceiptPdfBytes(
+  payment: PaymentItem,
+  branding: ReceiptBranding = DEFAULT_BRANDING,
+  exportedAtIso: string = new Date().toISOString(),
+  signatureRaster: PdfRasterImage | null = null
+): Uint8Array {
+  const operationDateTime = formatReceiptDateTime(payment.created_at);
+  const emissionDateTime = formatReceiptDateTime(exportedAtIso);
+
   const lines: Array<{ label: string; value: string; bold?: boolean }> = [
     {
       label: 'Mission',
@@ -68,7 +162,8 @@ export function buildReceiptPdfBytes(payment: PaymentItem): Uint8Array {
     },
     { label: 'Taux de change', value: payment.exchange_rate_note },
     { label: 'Reference versement', value: payment.payout_reference ?? 'En attente de liberation' },
-    { label: 'Date creation', value: new Date(payment.created_at).toLocaleString('fr-FR') },
+    { label: 'Date & heure operation', value: operationDateTime },
+    { label: 'Date & heure emission', value: emissionDateTime, bold: true },
   ];
 
   const streamOps: number[] = [];
@@ -85,7 +180,7 @@ export function buildReceiptPdfBytes(payment: PaymentItem): Uint8Array {
     pushAscii(streamOps, ') Tj\nET\n');
 
     const font = row.bold ? '/F2' : '/F1';
-    pushAscii(streamOps, '0.043 0.043 0.043 rg\nBT\n' + font + ' 11 Tf\n210 ' + y + ' Td\n(');
+    pushAscii(streamOps, '0.043 0.043 0.043 rg\nBT\n' + font + ' 11 Tf\n215 ' + y + ' Td\n(');
     streamOps.push(...toWinAnsiBytes(row.value));
     pushAscii(streamOps, ') Tj\nET\n');
 
@@ -95,6 +190,33 @@ export function buildReceiptPdfBytes(payment: PaymentItem): Uint8Array {
     );
     y -= 28;
   }
+
+  // Signature block at bottom right
+  pushAscii(streamOps, '0.78 0.78 0.78 RG\n0.8 w\n335 120 212 104 re S\n');
+  pushAscii(streamOps, '0.35 0.35 0.35 rg\nBT\n/F1 9 Tf\n347 208 Td\n(');
+  streamOps.push(...toWinAnsiBytes('Signature autorisee :'));
+  pushAscii(streamOps, ') Tj\nET\n');
+
+  if (signatureRaster) {
+    pushAscii(streamOps, `q\n140 0 0 42 350 156 cm\n/Im1 Do\nQ\n`);
+  } else {
+    pushAscii(
+      streamOps,
+      '0.976 0.306 0.024 RG\n1.5 w\n352 174 m 378 190 404 166 432 184 c 458 196 476 172 510 182 c S\n'
+    );
+  }
+
+  pushAscii(streamOps, '0.043 0.043 0.043 rg\nBT\n/F2 10 Tf\n347 142 Td\n(');
+  streamOps.push(
+    ...toWinAnsiBytes(branding.receipt_signer_name || DEFAULT_BRANDING.receipt_signer_name)
+  );
+  pushAscii(streamOps, ') Tj\nET\n');
+
+  pushAscii(streamOps, '0.35 0.35 0.35 rg\nBT\n/F1 8 Tf\n347 130 Td\n(');
+  streamOps.push(
+    ...toWinAnsiBytes(branding.receipt_signer_title || DEFAULT_BRANDING.receipt_signer_title)
+  );
+  pushAscii(streamOps, ') Tj\nET\n');
 
   pushAscii(streamOps, '0.45 0.45 0.45 rg\nBT\n/F1 9 Tf\n48 64 Td\n(');
   streamOps.push(
@@ -121,9 +243,10 @@ export function buildReceiptPdfBytes(payment: PaymentItem): Uint8Array {
 
   writeObj(1, '<< /Type /Catalog /Pages 2 0 R >>');
   writeObj(2, '<< /Type /Pages /Kids [3 0 R] /Count 1 >>');
+  const xObjectRes = signatureRaster ? ' /XObject << /Im1 7 0 R >>' : '';
   writeObj(
     3,
-    '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 4 0 R /F2 5 0 R >> >> /Contents 6 0 R >>'
+    `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 4 0 R /F2 5 0 R >>${xObjectRes} >> /Contents 6 0 R >>`
   );
   writeObj(4, '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>');
   writeObj(
@@ -136,6 +259,19 @@ export function buildReceiptPdfBytes(payment: PaymentItem): Uint8Array {
   for (const b of streamOps) obj6.push(b);
   pushAscii(obj6, '\nendstream');
   writeObj(6, obj6);
+
+  if (signatureRaster) {
+    const obj7: number[] = [];
+    pushAscii(
+      obj7,
+      `<< /Type /XObject /Subtype /Image /Width ${signatureRaster.width} /Height ${signatureRaster.height} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Length ${signatureRaster.rgbBytes.length} >>\nstream\n`
+    );
+    for (let i = 0; i < signatureRaster.rgbBytes.length; i += 1) {
+      obj7.push(signatureRaster.rgbBytes[i]);
+    }
+    pushAscii(obj7, '\nendstream');
+    writeObj(7, obj7);
+  }
 
   const xrefStart = pdf.length;
   pushAscii(pdf, `xref\n0 ${offsets.length}\n0000000000 65535 f \n`);
@@ -150,10 +286,15 @@ export function buildReceiptPdfBytes(payment: PaymentItem): Uint8Array {
   return new Uint8Array(pdf);
 }
 
-export function downloadReceiptPdf(payment: PaymentItem): void {
-  const bytes = buildReceiptPdfBytes(payment);
+export async function downloadReceiptPdf(
+  payment: PaymentItem,
+  branding: ReceiptBranding = DEFAULT_BRANDING,
+  exportedAtIso: string = new Date().toISOString()
+): Promise<void> {
+  const raster = await rasterizeSignatureForPdf(branding.receipt_signature_data_url);
+  const bytes = buildReceiptPdfBytes(payment, branding, exportedAtIso, raster);
   const blob = new Blob([bytes as unknown as BlobPart], { type: 'application/pdf' });
-  triggerDownload(blob, `${receiptSlug(payment)}.pdf`);
+  triggerBlobDownload(blob, `${receiptSlug(payment)}.pdf`);
 }
 
 function escapeXml(value: string): string {
@@ -244,7 +385,11 @@ function createStoredZip(entries: Array<{ name: string; content: string }>): Uin
   return new Uint8Array(out);
 }
 
-export function buildReceiptXlsxBytes(payment: PaymentItem): Uint8Array {
+export function buildReceiptXlsxBytes(
+  payment: PaymentItem,
+  branding: ReceiptBranding = DEFAULT_BRANDING,
+  exportedAtIso: string = new Date().toISOString()
+): Uint8Array {
   const rows: Array<[string, string | number]> = [
     ['Plateforme', 'Relais Diaspora'],
     ['Référence mission', payment.mission_reference],
@@ -256,7 +401,14 @@ export function buildReceiptXlsxBytes(payment: PaymentItem): Uint8Array {
     ['Total payé (FCFA)', payment.total_xof],
     ['Taux appliqué', payment.exchange_rate_note],
     ['Référence versement', payment.payout_reference ?? '-'],
-    ['Date de création', payment.created_at],
+    ['Date et heure opération', formatReceiptDateTime(payment.created_at)],
+    ['Date et heure émission', formatReceiptDateTime(exportedAtIso)],
+    ['Signataire', branding.receipt_signer_name || DEFAULT_BRANDING.receipt_signer_name],
+    ['Fonction', branding.receipt_signer_title || DEFAULT_BRANDING.receipt_signer_title],
+    [
+      'Signature importée',
+      branding.receipt_signature_data_url ? 'Oui' : 'Signature électronique par défaut',
+    ],
   ];
 
   const rowsXml = rows
@@ -312,10 +464,14 @@ export function buildReceiptXlsxBytes(payment: PaymentItem): Uint8Array {
   ]);
 }
 
-export function downloadReceiptExcel(payment: PaymentItem): void {
-  const bytes = buildReceiptXlsxBytes(payment);
+export function downloadReceiptExcel(
+  payment: PaymentItem,
+  branding: ReceiptBranding = DEFAULT_BRANDING,
+  exportedAtIso: string = new Date().toISOString()
+): void {
+  const bytes = buildReceiptXlsxBytes(payment, branding, exportedAtIso);
   const blob = new Blob([bytes as unknown as BlobPart], {
     type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
   });
-  triggerDownload(blob, `${receiptSlug(payment)}.xlsx`);
+  triggerBlobDownload(blob, `${receiptSlug(payment)}.xlsx`);
 }

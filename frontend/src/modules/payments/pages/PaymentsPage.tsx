@@ -15,6 +15,7 @@ import {
   downloadReceiptPdf,
 } from '../../../lib/receiptExport';
 import { useAppStore } from '../../../lib/store';
+import { useReceiptBranding } from '../../../hooks/useReceiptBranding';
 import { useOpenDisputeMutation } from '../../moderation';
 import {
   useConfirmReceiptMutation,
@@ -31,6 +32,7 @@ export function PaymentsPage() {
   const showToast = useAppStore((s) => s.showToast);
 
   const { data: payments = [] } = usePayments();
+  const { data: branding } = useReceiptBranding();
   const initiateMutation = useInitiatePaymentMutation();
   const releaseMutation = useConfirmReleaseMutation();
   const receiptMutation = useConfirmReceiptMutation();
@@ -200,15 +202,27 @@ export function PaymentsPage() {
                   <span className="font-semibold text-neutral-600 dark:text-neutral-300">
                     {t('extra.receiptLabel', { ref: p.mission_reference })} :
                   </span>
-                  <Button size="sm" variant="outline" onClick={() => downloadReceiptJson(p)}>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={() => downloadReceiptJson(p, branding)}
+                  >
                     <Download className="h-3.5 w-3.5" />
                     {t('extra.receiptJson')}
                   </Button>
-                  <Button size="sm" variant="outline" onClick={() => downloadReceiptPdf(p)}>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={() => void downloadReceiptPdf(p, branding)}
+                  >
                     <Download className="h-3.5 w-3.5" />
                     {t('extra.receiptPdf')}
                   </Button>
-                  <Button size="sm" variant="outline" onClick={() => downloadReceiptExcel(p)}>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={() => downloadReceiptExcel(p, branding)}
+                  >
                     <Download className="h-3.5 w-3.5" />
                     {t('extra.receiptExcel')}
                   </Button>

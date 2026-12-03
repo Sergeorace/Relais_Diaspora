@@ -1,11 +1,12 @@
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Bell, Download, LogOut, ShieldAlert, Star } from 'lucide-react';
+import { Bell, Download, KeyRound, LogOut, ShieldAlert, Star } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { AppShell } from '../../../components/layout/AppShell';
 import { Card } from '../../../components/ui/Card';
 import { Badge } from '../../../components/ui/Badge';
 import { Button } from '../../../components/ui/Button';
+import { Input } from '../../../components/ui/Input';
 import { ConfirmDialog } from '../../../components/shared/ConfirmDialog';
 import { useAppStore } from '../../../lib/store';
 import { triggerBlobDownload } from '../../../lib/receiptExport';
@@ -27,8 +28,10 @@ export function ProfilePage() {
 
   const { pushEnabled, subscribing, subscribe } = usePushNotifications();
   const logoutMutation = useLogoutMutation();
-  const { exportData, anonymizeAccount } = usePrivacyActions();
+  const { exportData, anonymizeAccount, changePassword } = usePrivacyActions();
   const [confirmAnonymize, setConfirmAnonymize] = useState(false);
+  const [currentPwd, setCurrentPwd] = useState('');
+  const [newPwd, setNewPwd] = useState('');
 
   const handleExport = async () => {
     try {
@@ -181,6 +184,49 @@ export function ProfilePage() {
             </div>
           </Card>
         </div>
+
+        <Card className="space-y-4">
+          <div className="flex items-center gap-2">
+            <KeyRound className="h-5 w-5 text-[#f94e06]" />
+            <h2 className="font-bold">{t('admin.myPasswordTitle')}</h2>
+          </div>
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              void changePassword
+                .mutateAsync({ current_password: currentPwd, new_password: newPwd })
+                .then((res) => {
+                  setCurrentPwd('');
+                  setNewPwd('');
+                  showToast(res.message, 'success');
+                })
+                .catch((err: unknown) => {
+                  showToast(err instanceof Error ? err.message : t('common.retry'), 'error');
+                });
+            }}
+            className="grid gap-3 sm:grid-cols-3 sm:items-end"
+          >
+            <Input
+              type="password"
+              label={t('admin.currentPassword')}
+              value={currentPwd}
+              onChange={(e) => setCurrentPwd(e.target.value)}
+              minLength={6}
+              required
+            />
+            <Input
+              type="password"
+              label={t('admin.newPassword')}
+              value={newPwd}
+              onChange={(e) => setNewPwd(e.target.value)}
+              minLength={8}
+              required
+            />
+            <Button type="submit" variant="secondary" loading={changePassword.isPending}>
+              {t('admin.updatePasswordBtn')}
+            </Button>
+          </form>
+        </Card>
       </div>
 
       <ConfirmDialog

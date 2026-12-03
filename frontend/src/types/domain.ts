@@ -185,7 +185,13 @@ export interface DisputeItem {
   over_72h: boolean;
 }
 
-export interface PlatformSettingsItem {
+export interface ReceiptBranding {
+  receipt_signer_name: string;
+  receipt_signer_title: string;
+  receipt_signature_data_url?: string | null;
+}
+
+export interface PlatformSettingsItem extends ReceiptBranding {
   recidive_threshold: number;
   recidive_window_days: number;
   dispute_timeout_hours: number;

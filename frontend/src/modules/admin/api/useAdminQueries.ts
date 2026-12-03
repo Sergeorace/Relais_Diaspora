@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { savePersistedReceiptBranding } from '../../../lib/offlineStore';
 import { apiRequest } from '../../../services/api';
 import type { UserRole, VerificationStatus } from '../../../types/domain';
 import type {
@@ -76,10 +77,27 @@ export function useUpdateSettingsMutation() {
         method: 'PUT',
         body: JSON.stringify(payload),
       });
+      await savePersistedReceiptBranding({
+        receipt_signer_name: res.data.receipt_signer_name,
+        receipt_signer_title: res.data.receipt_signer_title,
+        receipt_signature_data_url: res.data.receipt_signature_data_url ?? null,
+      });
       return res.data;
     },
     onSuccess: (data) => {
       queryClient.setQueryData(['admin', 'settings'], data);
+      void queryClient.invalidateQueries({ queryKey: ['receipt', 'branding'] });
+    },
+  });
+}
+
+export function useAdminResetUserPasswordMutation() {
+  return useMutation({
+    mutationFn: async (payload: { userId: number; new_password: string }) => {
+      return apiRequest<{ message: string }>(`/admin/users/${payload.userId}/password`, {
+        method: 'POST',
+        body: JSON.stringify({ new_password: payload.new_password }),
+      });
     },
   });
 }
