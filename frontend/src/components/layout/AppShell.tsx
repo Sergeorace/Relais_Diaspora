@@ -6,6 +6,7 @@ import {
   Handshake,
   MessageSquare,
   Wallet,
+  Bell,
   User,
   MapPin,
   ShieldAlert,
@@ -24,6 +25,7 @@ import { BrandMark } from '../shared/BrandMark';
 import { OfflineBanner } from './OfflineBanner';
 import { NotificationsPopover } from './NotificationsPopover';
 import { useAppStore } from '../../lib/store';
+import { useNotifications } from '../../hooks/useNotifications';
 import type { UserRole } from '../../types/domain';
 
 interface NavEntry {
@@ -40,6 +42,7 @@ const NAV_BY_ROLE: Record<UserRole, NavEntry[]> = {
     { to: '/missions', labelKey: 'nav.missions', icon: MapPin },
     { to: '/messages', labelKey: 'nav.messages', icon: MessageSquare },
     { to: '/payments', labelKey: 'nav.payments', icon: Wallet },
+    { to: '/notifications', labelKey: 'extra.notifications', icon: Bell },
     { to: '/profile', labelKey: 'nav.profile', icon: User },
   ],
   intervenant: [
@@ -49,12 +52,14 @@ const NAV_BY_ROLE: Record<UserRole, NavEntry[]> = {
     { to: '/missions', labelKey: 'nav.inProgress', icon: ClipboardList },
     { to: '/messages', labelKey: 'nav.messages', icon: MessageSquare },
     { to: '/payments', labelKey: 'nav.earnings', icon: Wallet },
+    { to: '/notifications', labelKey: 'extra.notifications', icon: Bell },
     { to: '/profile', labelKey: 'nav.profile', icon: User },
   ],
   responsable: [
     { to: '/moderation', labelKey: 'nav.alerts', icon: ShieldAlert },
     { to: '/moderation/disputes', labelKey: 'nav.disputes', icon: Scale },
     { to: '/missions', labelKey: 'nav.missions', icon: MapPin },
+    { to: '/notifications', labelKey: 'extra.notifications', icon: Bell },
     { to: '/profile', labelKey: 'nav.profile', icon: User },
   ],
   admin: [
@@ -64,6 +69,7 @@ const NAV_BY_ROLE: Record<UserRole, NavEntry[]> = {
     { to: '/admin/providers', labelKey: 'nav.providers', icon: UserCheck },
     { to: '/admin/ledger', labelKey: 'nav.ledger', icon: BookOpen },
     { to: '/admin/users', labelKey: 'nav.users', icon: Users },
+    { to: '/notifications', labelKey: 'extra.notifications', icon: Bell },
     { to: '/admin/settings', labelKey: 'nav.settings', icon: Settings },
   ],
 };
@@ -77,6 +83,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const setLanguage = useAppStore((s) => s.setLanguage);
   const searchQuery = useAppStore((s) => s.searchQuery);
   const setSearchQuery = useAppStore((s) => s.setSearchQuery);
+  const { data: notifications = [] } = useNotifications();
+  const unreadCount = notifications.filter((n) => !n.read).length;
 
   const role: UserRole = user?.role ?? 'client';
   const navItems = NAV_BY_ROLE[role];
@@ -116,7 +124,12 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                   }
                 >
                   <Icon className="h-4 w-4 shrink-0" />
-                  <span>{t(item.labelKey)}</span>
+                  <span className="flex-1">{t(item.labelKey)}</span>
+                  {item.to === '/notifications' && unreadCount > 0 && (
+                    <span className="rounded-full bg-white/15 px-2 py-0.5 text-[11px] font-black text-white">
+                      {unreadCount > 99 ? '99+' : unreadCount}
+                    </span>
+                  )}
                 </NavLink>
               );
             })}
@@ -220,7 +233,14 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                   }`
                 }
               >
-                <Icon className="h-4 w-4" />
+                <span className="relative">
+                  <Icon className="h-4 w-4" />
+                  {item.to === '/notifications' && unreadCount > 0 && (
+                    <span className="absolute -top-1.5 -right-2 flex h-3.5 min-w-3.5 items-center justify-center rounded-full bg-[#f94e06] px-1 text-[9px] font-black text-white">
+                      {unreadCount > 9 ? '9+' : unreadCount}
+                    </span>
+                  )}
+                </span>
                 <span className="truncate max-w-16">{t(item.labelKey)}</span>
               </NavLink>
             );

@@ -37,7 +37,19 @@ test.describe('Relais Diaspora — Vérification complète inter-pages', () => {
     await expect(page.getByRole('button', { name: /Tout marquer lu/i })).toHaveCount(0);
     await page.keyboard.press('Escape');
 
-    // 3. Création de demande Maison (carte zone floue) -> Détail demande
+    // 2b. Menu Notifications (/notifications) : accessible dans la barre latérale + filtres
+    await page.locator('a[href="/notifications"]').first().click();
+    await expect(page).toHaveURL(/\/notifications/);
+    await expect(page.getByRole('heading', { name: /^Notifications$/i })).toBeVisible();
+    await page.getByRole('button', { name: /Tester une notification/i }).click();
+    await expect(page.getByText(/Alerte Relais Diaspora/i)).toBeVisible();
+    await page.getByRole('button', { name: /Non lues/i }).click();
+    await page.getByRole('button', { name: /Tout marquer lu/i }).click();
+    await expect(page.getByText(/aucune notification non lue/i)).toBeVisible();
+
+    // 3. Retour Tableau de bord -> Création de demande Maison (carte zone floue) -> Détail demande
+    await page.locator('a[href="/dashboard"]').first().click();
+    await expect(page).toHaveURL(/\/dashboard/);
     await page.locator('a[href="/requests/new"]').first().click();
     await page.getByRole('button', { name: /^Maison$/i }).click();
     await expect(page.getByText(/L’adresse complète n’est visible que/i)).toBeVisible();
@@ -155,7 +167,11 @@ test.describe('Relais Diaspora — Vérification complète inter-pages', () => {
     await page.locator('a[href="/admin/ledger"]').first().click();
     await expect(page.getByText(/dispute\.refund_to_client/i)).toBeVisible();
 
-    // 4. Paramètres plateforme
+    // 4. Paramètres plateforme & Notifications dans le menu Admin
+    await page.locator('a[href="/notifications"]').first().click();
+    await expect(page).toHaveURL(/\/notifications/);
+    await expect(page.getByRole('heading', { name: /^Notifications$/i })).toBeVisible();
+
     await page.locator('a[href="/admin/settings"]').first().click();
     await page.getByRole('button', { name: /Enregistrer/i }).click();
   });

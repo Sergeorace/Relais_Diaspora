@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { Bell, CheckCheck, Send } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { formatShortDate } from '../../lib/format';
@@ -141,7 +141,7 @@ export function NotificationsPopover() {
             )}
           </div>
 
-          <div className="mt-2 border-t border-black/10 pt-2 dark:border-white/10">
+          <div className="mt-2 space-y-2 border-t border-black/10 pt-2 dark:border-white/10">
             <Button
               type="button"
               size="sm"
@@ -153,6 +153,13 @@ export function NotificationsPopover() {
               <Send className="h-3.5 w-3.5" />
               {t('extra.testNotification')}
             </Button>
+            <Link
+              to="/notifications"
+              onClick={() => setOpen(false)}
+              className="block text-center text-xs font-bold text-[#f94e06] hover:underline"
+            >
+              {t('extra.viewAllNotifications')}
+            </Link>
           </div>
         </div>
       )}

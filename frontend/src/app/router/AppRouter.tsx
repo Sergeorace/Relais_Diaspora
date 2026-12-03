@@ -8,6 +8,9 @@ const LandingPage = lazy(() =>
 const DashboardPage = lazy(() =>
   import('../pages/DashboardPage').then((m) => ({ default: m.DashboardPage }))
 );
+const NotificationsPage = lazy(() =>
+  import('../pages/NotificationsPage').then((m) => ({ default: m.NotificationsPage }))
+);
 const LoginPage = lazy(() => import('../../modules/auth').then((m) => ({ default: m.LoginPage })));
 const RegisterPage = lazy(() =>
   import('../../modules/auth').then((m) => ({ default: m.RegisterPage }))
@@ -99,6 +102,14 @@ export function AppRoutes() {
           element={
             <ProtectedRoute>
               <ProfilePage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/notifications"
+          element={
+            <ProtectedRoute>
+              <NotificationsPage />
             </ProtectedRoute>
           }
         />

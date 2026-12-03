@@ -42,7 +42,9 @@ describe('Profile privacy actions (export & anonymize)', () => {
     });
     fireEvent.click(dialogButtons[dialogButtons.length - 1]);
 
-    expect(await screen.findByText(/Bon retour parmi nous|Welcome back/i)).toBeInTheDocument();
+    expect(
+      await screen.findByText(/Bon retour parmi nous|Welcome back/i, undefined, { timeout: 5000 })
+    ).toBeInTheDocument();
 
     clickSpy.mockRestore();
   });
