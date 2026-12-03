@@ -18,6 +18,9 @@ const RegisterPage = lazy(() =>
 const ProfilePage = lazy(() =>
   import('../../modules/auth').then((m) => ({ default: m.ProfilePage }))
 );
+const UserSettingsPage = lazy(() =>
+  import('../../modules/auth').then((m) => ({ default: m.UserSettingsPage }))
+);
 const RequestsListPage = lazy(() =>
   import('../../modules/requests').then((m) => ({ default: m.RequestsListPage }))
 );
@@ -109,7 +112,7 @@ export function AppRoutes() {
           path="/settings"
           element={
             <ProtectedRoute>
-              <ProfilePage />
+              <UserSettingsPage />
             </ProtectedRoute>
           }
         />

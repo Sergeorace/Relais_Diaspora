@@ -93,16 +93,23 @@ test.describe('Relais Diaspora — Vérification complète inter-pages', () => {
     await expect(page.getByRole('button', { name: /^PDF$/i }).first()).toBeVisible();
     await expect(page.getByRole('button', { name: /^Excel$/i }).first()).toBeVisible();
 
-    // 8. Paramètres & Profil : langue, devise, export données
-    await page.locator('a[href="/settings"]').first().click();
-    await expect(page).toHaveURL(/\/settings/);
-    await expect(page.getByText(/Mon profil et paramètres/i)).toBeVisible();
+    // 8. Profil (identité + confidentialité) & Paramètres (langue, devise) + Déconnexion
     await page.locator('a[href="/profile"]').first().click();
     await expect(page).toHaveURL(/\/profile/);
-    await expect(page.getByText(/Mon profil et paramètres/i)).toBeVisible();
+    await expect(page.getByRole('heading', { name: /^Mon profil$/i })).toBeVisible();
+    await expect(
+      page.getByText(/Confidentialité et données personnelles/i)
+    ).toBeVisible();
+
+    await page.locator('a[href="/settings"]').first().click();
+    await expect(page).toHaveURL(/\/settings/);
+    await expect(page.getByRole('heading', { name: /^Paramètres$/i })).toBeVisible();
     await page.getByRole('button', { name: /^EUR$/i }).click();
     await page.getByRole('button', { name: /English/i }).first().click();
-    await expect(page.getByText(/Profile & Settings/i)).toBeVisible();
+    await expect(page.getByRole('heading', { name: /^Settings$/i })).toBeVisible();
+
+    await page.getByRole('button', { name: /Log out|Déconnexion/i }).first().click();
+    await expect(page).toHaveURL(/\/login/);
   });
 
   test('parcours Intervenant : missions disponibles, soumission offre, Mes offres, suivi & gains', async ({

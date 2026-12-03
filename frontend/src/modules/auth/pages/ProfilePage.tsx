@@ -1,37 +1,31 @@
 import React, { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
-import { Bell, Download, KeyRound, LogOut, ShieldAlert, Star } from 'lucide-react';
+import { Link, useNavigate } from 'react-router-dom';
+import { Download, LogOut, Settings, ShieldAlert, ShieldCheck, Star } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { AppShell } from '../../../components/layout/AppShell';
 import { Card } from '../../../components/ui/Card';
 import { Badge } from '../../../components/ui/Badge';
 import { Button } from '../../../components/ui/Button';
-import { Input } from '../../../components/ui/Input';
 import { ConfirmDialog } from '../../../components/shared/ConfirmDialog';
 import { useAppStore } from '../../../lib/store';
 import { triggerBlobDownload } from '../../../lib/receiptExport';
-import { usePushNotifications } from '../../../hooks/usePushNotifications';
 import { useLogoutMutation, usePrivacyActions } from '../api/useAuthQueries';
-import type { CurrencyCode } from '../../../types/domain';
 
+/**
+ * Dedicated profile identity and data-privacy page (/profile).
+ * Account preferences (language, currency, theme, push, password) live on /settings.
+ */
 export function ProfilePage() {
   const { t } = useTranslation();
   const navigate = useNavigate();
   const user = useAppStore((s) => s.currentUser);
-  const currency = useAppStore((s) => s.currency);
-  const setCurrency = useAppStore((s) => s.setCurrency);
-  const language = useAppStore((s) => s.language);
-  const setLanguage = useAppStore((s) => s.setLanguage);
-  const theme = useAppStore((s) => s.theme);
-  const toggleTheme = useAppStore((s) => s.toggleTheme);
   const showToast = useAppStore((s) => s.showToast);
 
-  const { pushEnabled, subscribing, subscribe } = usePushNotifications();
   const logoutMutation = useLogoutMutation();
-  const { exportData, anonymizeAccount, changePassword } = usePrivacyActions();
+  const { exportData, anonymizeAccount } = usePrivacyActions();
   const [confirmAnonymize, setConfirmAnonymize] = useState(false);
-  const [currentPwd, setCurrentPwd] = useState('');
-  const [newPwd, setNewPwd] = useState('');
+
+  const settingsPath = user?.role === 'admin' ? '/admin/settings' : '/settings';
 
   const handleExport = async () => {
     try {
@@ -65,11 +59,26 @@ export function ProfilePage() {
     <AppShell>
       <div className="space-y-5">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <h1 className="text-2xl font-extrabold">{t('auth.profileTitle')}</h1>
-          <Button variant="outline" size="sm" onClick={() => void handleLogout()}>
-            <LogOut className="h-4 w-4" />
-            {t('auth.logout')}
-          </Button>
+          <div>
+            <h1 className="text-2xl font-extrabold">{t('auth.profileTitle')}</h1>
+            <p className="mt-1 text-sm text-neutral-600 dark:text-neutral-300">
+              {t('auth.profileSubtitle')}
+            </p>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <Link
+              to={settingsPath}
+              className="inline-flex items-center gap-2 rounded-full border border-black/15 bg-white px-4 py-2 text-xs font-bold text-[#0b0b0b] transition-colors hover:bg-neutral-50 dark:border-white/15 dark:bg-[#151e18] dark:text-white dark:hover:bg-white/10"
+            >
+              <Settings className="h-4 w-4" />
+              {t('auth.openSettings')}
+            </Link>
+            <Button variant="outline" size="sm" onClick={() => void handleLogout()}>
+              <LogOut className="h-4 w-4" />
+              {t('auth.logout')}
+            </Button>
+          </div>
         </div>
 
         <Card className="flex flex-wrap items-center justify-between gap-4">
@@ -95,137 +104,41 @@ export function ProfilePage() {
           </Badge>
         </Card>
 
-        <div className="grid gap-4 md:grid-cols-2">
-          <Card className="space-y-4">
+        {/* Dedicated bottom card for privacy & personal data (separate from everyday preferences) */}
+        <Card className="space-y-4 border border-black/12 dark:border-white/12">
+          <div className="flex items-start gap-3">
+            <ShieldCheck className="mt-0.5 h-5 w-5 shrink-0 text-neutral-700 dark:text-neutral-300" />
             <div>
-              <label className="mb-1.5 block text-sm font-semibold">{t('auth.language')}</label>
-              <div className="flex gap-2">
-                {(['fr', 'en'] as const).map((lng) => (
-                  <Button
-                    key={lng}
-                    type="button"
-                    size="sm"
-                    variant={language === lng ? 'secondary' : 'outline'}
-                    onClick={() => setLanguage(lng)}
-                  >
-                    {lng === 'fr' ? t('common.french') : t('common.english')}
-                  </Button>
-                ))}
-              </div>
+              <h2 className="font-bold">{t('auth.privacyTitle')}</h2>
+              <p className="mt-1 text-xs leading-relaxed text-neutral-600 dark:text-neutral-400">
+                {t('auth.privacyDesc')}
+              </p>
             </div>
+          </div>
 
-            <div>
-              <label className="mb-1.5 block text-sm font-semibold">{t('auth.currency')}</label>
-              <div className="flex flex-wrap gap-2">
-                {(['XOF', 'EUR', 'USD', 'CAD'] as CurrencyCode[]).map((cur) => (
-                  <Button
-                    key={cur}
-                    type="button"
-                    size="sm"
-                    variant={currency === cur ? 'secondary' : 'outline'}
-                    onClick={() => setCurrency(cur)}
-                  >
-                    {cur}
-                  </Button>
-                ))}
-              </div>
-            </div>
-
-            <div>
-              <label className="mb-1.5 block text-sm font-semibold">{t('auth.theme')}</label>
-              <Button type="button" size="sm" variant="outline" onClick={toggleTheme}>
-                {theme === 'light' ? t('common.darkMode') : t('common.lightMode')}
-              </Button>
-            </div>
-          </Card>
-
-          <Card className="space-y-4">
-            <div className="flex items-start gap-3">
-              <Bell className="mt-0.5 h-5 w-5 text-[#f94e06]" />
-              <div>
-                <h2 className="font-bold">{t('auth.pushTitle')}</h2>
-                <p className="mt-1 text-xs text-neutral-600 dark:text-neutral-400">
-                  {t('auth.pushDesc')}
-                </p>
-              </div>
-            </div>
+          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-black/10 pt-4 dark:border-white/10">
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              loading={exportData.isPending}
+              onClick={() => void handleExport()}
+            >
+              <Download className="h-4 w-4" />
+              {t('auth.privacyExport')}
+            </Button>
 
             <Button
               type="button"
-              variant={pushEnabled ? 'outline' : 'primary'}
-              disabled={pushEnabled}
-              loading={subscribing}
-              onClick={() => void subscribe()}
+              size="sm"
+              variant="outline"
+              className="border-red-300 text-red-700 hover:bg-red-50 dark:border-red-800 dark:text-red-300 dark:hover:bg-red-950/40"
+              onClick={() => setConfirmAnonymize(true)}
             >
-              {pushEnabled ? t('auth.pushEnabled') : t('auth.enablePush')}
+              <ShieldAlert className="h-4 w-4" />
+              {t('auth.privacyAnonymize')}
             </Button>
-
-            <div className="flex flex-wrap gap-2 border-t border-black/10 pt-4 dark:border-white/10">
-              <Button
-                type="button"
-                size="sm"
-                variant="outline"
-                loading={exportData.isPending}
-                onClick={() => void handleExport()}
-              >
-                <Download className="h-4 w-4" />
-                {t('auth.privacyExport')}
-              </Button>
-
-              <Button
-                type="button"
-                size="sm"
-                variant="danger"
-                onClick={() => setConfirmAnonymize(true)}
-              >
-                <ShieldAlert className="h-4 w-4" />
-                {t('auth.privacyAnonymize')}
-              </Button>
-            </div>
-          </Card>
-        </div>
-
-        <Card className="space-y-4">
-          <div className="flex items-center gap-2">
-            <KeyRound className="h-5 w-5 text-[#f94e06]" />
-            <h2 className="font-bold">{t('admin.myPasswordTitle')}</h2>
           </div>
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              void changePassword
-                .mutateAsync({ current_password: currentPwd, new_password: newPwd })
-                .then((res) => {
-                  setCurrentPwd('');
-                  setNewPwd('');
-                  showToast(res.message, 'success');
-                })
-                .catch((err: unknown) => {
-                  showToast(err instanceof Error ? err.message : t('common.retry'), 'error');
-                });
-            }}
-            className="grid gap-3 sm:grid-cols-3 sm:items-end"
-          >
-            <Input
-              type="password"
-              label={t('admin.currentPassword')}
-              value={currentPwd}
-              onChange={(e) => setCurrentPwd(e.target.value)}
-              minLength={6}
-              required
-            />
-            <Input
-              type="password"
-              label={t('admin.newPassword')}
-              value={newPwd}
-              onChange={(e) => setNewPwd(e.target.value)}
-              minLength={8}
-              required
-            />
-            <Button type="submit" variant="secondary" loading={changePassword.isPending}>
-              {t('admin.updatePasswordBtn')}
-            </Button>
-          </form>
         </Card>
       </div>
 

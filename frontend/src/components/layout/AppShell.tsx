@@ -1,5 +1,5 @@
 import React from 'react';
-import { Link, NavLink } from 'react-router-dom';
+import { Link, NavLink, useNavigate } from 'react-router-dom';
 import {
   LayoutDashboard,
   ClipboardList,
@@ -19,6 +19,7 @@ import {
   Moon,
   Sun,
   Globe,
+  LogOut,
 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { BrandMark } from '../shared/BrandMark';
@@ -26,6 +27,7 @@ import { OfflineBanner } from './OfflineBanner';
 import { NotificationsPopover } from './NotificationsPopover';
 import { useAppStore } from '../../lib/store';
 import { useNotifications } from '../../hooks/useNotifications';
+import { useLogoutMutation } from '../../modules/auth/api/useAuthQueries';
 import type { UserRole } from '../../types/domain';
 
 interface NavEntry {
@@ -79,6 +81,7 @@ const NAV_BY_ROLE: Record<UserRole, NavEntry[]> = {
 
 export function AppShell({ children }: { children: React.ReactNode }) {
   const { t } = useTranslation();
+  const navigate = useNavigate();
   const user = useAppStore((s) => s.currentUser);
   const theme = useAppStore((s) => s.theme);
   const toggleTheme = useAppStore((s) => s.toggleTheme);
@@ -87,7 +90,13 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const searchQuery = useAppStore((s) => s.searchQuery);
   const setSearchQuery = useAppStore((s) => s.setSearchQuery);
   const { data: notifications = [] } = useNotifications();
+  const logoutMutation = useLogoutMutation();
   const unreadCount = notifications.filter((n) => !n.read).length;
+
+  const handleLogout = async () => {
+    await logoutMutation.mutateAsync();
+    navigate('/login');
+  };
 
   const role: UserRole = user?.role ?? 'client';
   const navItems = NAV_BY_ROLE[role];
@@ -139,7 +148,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           </nav>
         </div>
 
-        <div className="mt-6 border-t border-white/10 pt-4">
+        <div className="mt-6 space-y-2 border-t border-white/10 pt-4">
           <Link
             to="/profile"
             className="flex items-center gap-3 rounded-2xl border border-white/10 bg-white/5 p-3 text-xs hover:bg-white/10 transition-colors"
@@ -152,6 +161,15 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               <p className="text-neutral-400 capitalize">{role}</p>
             </div>
           </Link>
+          <button
+            type="button"
+            onClick={() => void handleLogout()}
+            disabled={logoutMutation.isPending}
+            className="flex w-full items-center gap-3 rounded-full border border-white/10 bg-white/5 px-4 py-2 text-xs font-semibold text-neutral-200 transition-colors hover:border-[#f94e06] hover:bg-[#f94e06] hover:text-white cursor-pointer disabled:opacity-60"
+          >
+            <LogOut className="h-4 w-4 shrink-0" />
+            <span>{t('auth.logout')}</span>
+          </button>
         </div>
       </aside>
 
@@ -207,6 +225,17 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               </span>
               <span>{user?.pseudonym ?? t('nav.profile')}</span>
             </Link>
+
+            <button
+              type="button"
+              onClick={() => void handleLogout()}
+              disabled={logoutMutation.isPending}
+              aria-label={t('auth.logout')}
+              title={t('auth.logout')}
+              className="rounded-full border border-black/10 bg-white p-2 text-neutral-700 hover:border-[#f94e06] hover:text-[#f94e06] dark:border-white/15 dark:bg-[#151e18] dark:text-neutral-200 cursor-pointer"
+            >
+              <LogOut className="h-4 w-4" />
+            </button>
           </div>
         </header>
 
