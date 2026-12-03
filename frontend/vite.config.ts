@@ -9,44 +9,76 @@ export default defineConfig({
     tailwindcss(),
     VitePWA({
       registerType: 'autoUpdate',
-      includeAssets: ['icon.svg', 'offline.html'],
+      includeAssets: ['icon.svg', 'offline.html', 'icons/icon-192.svg', 'icons/icon-512.svg'],
       manifest: {
         name: 'Relais Diaspora — Missions & Services au Pays',
         short_name: 'Relais Diaspora',
-        description: 'Commander, suivre et payer à distance des courses et services au Togo sans jamais exposer ses contacts.',
-        theme_color: '#0f172a',
-        background_color: '#f8fafc',
+        description:
+          'Commander, suivre et payer en séquestre FCFA des courses et services au pays sans jamais exposer ses contacts.',
+        theme_color: '#f94e06',
+        background_color: '#cce5cf',
         display: 'standalone',
         lang: 'fr',
         start_url: '/',
         icons: [
           {
-            src: '/icon.svg',
-            sizes: 'any',
+            src: '/icons/icon-192.svg',
+            sizes: '192x192',
+            type: 'image/svg+xml',
+            purpose: 'any maskable',
+          },
+          {
+            src: '/icons/icon-512.svg',
+            sizes: '512x512',
             type: 'image/svg+xml',
             purpose: 'any maskable',
           },
         ],
       },
       workbox: {
-        globPatterns: ['**/*.{js,css,html,svg,png,woff2}'],
+        globPatterns: ['**/*.{js,css,html,svg,png,jpg,woff2}'],
         navigateFallback: '/index.html',
+        navigateFallbackDenylist: [/^\/api\//, /^\/docs/],
         runtimeCaching: [
           {
-            urlPattern: ({ url }) => url.pathname.startsWith('/api/v1/missions') || url.pathname.startsWith('/api/v1/requests'),
+            urlPattern: ({ url }) => url.pathname.startsWith('/api/v1/'),
             handler: 'NetworkFirst',
             options: {
               cacheName: 'relais-api-cache',
               networkTimeoutSeconds: 4,
-              expiration: { maxEntries: 50, maxAgeSeconds: 86400 },
+              expiration: { maxEntries: 80, maxAgeSeconds: 86400 },
+              cacheableResponse: { statuses: [0, 200] },
+            },
+          },
+          {
+            urlPattern: ({ request }) => request.destination === 'image',
+            handler: 'StaleWhileRevalidate',
+            options: {
+              cacheName: 'relais-images-cache',
+              expiration: { maxEntries: 60, maxAgeSeconds: 604800 },
             },
           },
         ],
       },
     }),
   ],
+  build: {
+    rollupOptions: {
+      output: {
+        manualChunks: {
+          vendor: ['react', 'react-dom', 'react-router-dom'],
+          query: ['@tanstack/react-query', 'zustand'],
+          i18n: ['i18next', 'react-i18next'],
+          forms: ['react-hook-form', '@hookform/resolvers', 'zod'],
+        },
+      },
+    },
+  },
   server: {
     port: 5173,
+    watch: {
+      ignored: ['**/public/mockServiceWorker.js', '**/tsconfig.app.tsbuildinfo'],
+    },
     proxy: {
       '/api': 'http://localhost',
       '/app': { target: 'ws://localhost', ws: true },

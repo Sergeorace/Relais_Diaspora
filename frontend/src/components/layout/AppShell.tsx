@@ -1,0 +1,232 @@
+import React from 'react';
+import { Link, NavLink } from 'react-router-dom';
+import {
+  LayoutDashboard,
+  ClipboardList,
+  Handshake,
+  MessageSquare,
+  Wallet,
+  User,
+  MapPin,
+  ShieldAlert,
+  Scale,
+  UserCheck,
+  BookOpen,
+  Settings,
+  Users,
+  Search,
+  Moon,
+  Sun,
+  Globe,
+} from 'lucide-react';
+import { useTranslation } from 'react-i18next';
+import { BrandMark } from '../shared/BrandMark';
+import { OfflineBanner } from './OfflineBanner';
+import { NotificationsPopover } from './NotificationsPopover';
+import { useAppStore } from '../../lib/store';
+import type { UserRole } from '../../types/domain';
+
+interface NavEntry {
+  to: string;
+  labelKey: string;
+  icon: React.ComponentType<{ className?: string }>;
+}
+
+const NAV_BY_ROLE: Record<UserRole, NavEntry[]> = {
+  client: [
+    { to: '/dashboard', labelKey: 'nav.dashboard', icon: LayoutDashboard },
+    { to: '/requests', labelKey: 'nav.myRequests', icon: ClipboardList },
+    { to: '/offers', labelKey: 'nav.offers', icon: Handshake },
+    { to: '/missions', labelKey: 'nav.missions', icon: MapPin },
+    { to: '/messages', labelKey: 'nav.messages', icon: MessageSquare },
+    { to: '/payments', labelKey: 'nav.payments', icon: Wallet },
+    { to: '/profile', labelKey: 'nav.profile', icon: User },
+  ],
+  intervenant: [
+    { to: '/dashboard', labelKey: 'nav.dashboard', icon: LayoutDashboard },
+    { to: '/provider/missions', labelKey: 'nav.availableMissions', icon: MapPin },
+    { to: '/provider/offers', labelKey: 'nav.myOffers', icon: Handshake },
+    { to: '/missions', labelKey: 'nav.inProgress', icon: ClipboardList },
+    { to: '/messages', labelKey: 'nav.messages', icon: MessageSquare },
+    { to: '/payments', labelKey: 'nav.earnings', icon: Wallet },
+    { to: '/profile', labelKey: 'nav.profile', icon: User },
+  ],
+  responsable: [
+    { to: '/moderation', labelKey: 'nav.alerts', icon: ShieldAlert },
+    { to: '/moderation/disputes', labelKey: 'nav.disputes', icon: Scale },
+    { to: '/missions', labelKey: 'nav.missions', icon: MapPin },
+    { to: '/profile', labelKey: 'nav.profile', icon: User },
+  ],
+  admin: [
+    { to: '/admin', labelKey: 'nav.adminOverview', icon: LayoutDashboard },
+    { to: '/moderation', labelKey: 'nav.alerts', icon: ShieldAlert },
+    { to: '/moderation/disputes', labelKey: 'nav.disputes', icon: Scale },
+    { to: '/admin/providers', labelKey: 'nav.providers', icon: UserCheck },
+    { to: '/admin/ledger', labelKey: 'nav.ledger', icon: BookOpen },
+    { to: '/admin/users', labelKey: 'nav.users', icon: Users },
+    { to: '/admin/settings', labelKey: 'nav.settings', icon: Settings },
+  ],
+};
+
+export function AppShell({ children }: { children: React.ReactNode }) {
+  const { t } = useTranslation();
+  const user = useAppStore((s) => s.currentUser);
+  const theme = useAppStore((s) => s.theme);
+  const toggleTheme = useAppStore((s) => s.toggleTheme);
+  const language = useAppStore((s) => s.language);
+  const setLanguage = useAppStore((s) => s.setLanguage);
+  const searchQuery = useAppStore((s) => s.searchQuery);
+  const setSearchQuery = useAppStore((s) => s.setSearchQuery);
+
+  const role: UserRole = user?.role ?? 'client';
+  const navItems = NAV_BY_ROLE[role];
+  const mobileItems = navItems.slice(0, 5);
+
+  return (
+    <div className="flex min-h-screen bg-[#cce5cf] text-[#0b0b0b] lg:h-screen lg:overflow-hidden dark:bg-[#0c120e] dark:text-neutral-100">
+      {/* Static fixed-height desktop sidebar */}
+      <aside className="hidden w-64 shrink-0 flex-col justify-between bg-[#0b0b0b] px-5 py-6 text-white lg:flex lg:h-screen lg:overflow-y-auto">
+        <div className="space-y-6">
+          <div className="border-b border-white/10 pb-5">
+            <Link
+              to={
+                role === 'admin' ? '/admin' : role === 'responsable' ? '/moderation' : '/dashboard'
+              }
+            >
+              <BrandMark light />
+            </Link>
+          </div>
+
+          <nav aria-label={t('brand')} className="space-y-2">
+            {navItems.map((item) => {
+              const Icon = item.icon;
+              return (
+                <NavLink
+                  key={item.to}
+                  to={item.to}
+                  end={
+                    item.to === '/dashboard' || item.to === '/admin' || item.to === '/moderation'
+                  }
+                  className={({ isActive }) =>
+                    `flex items-center gap-3.5 rounded-full px-4 py-2.5 text-sm font-semibold transition-colors ${
+                      isActive
+                        ? 'bg-[#f94e06] text-white shadow-sm'
+                        : 'text-neutral-300 hover:bg-white/10 hover:text-white'
+                    }`
+                  }
+                >
+                  <Icon className="h-4 w-4 shrink-0" />
+                  <span>{t(item.labelKey)}</span>
+                </NavLink>
+              );
+            })}
+          </nav>
+        </div>
+
+        <div className="mt-6 border-t border-white/10 pt-4">
+          <Link
+            to="/profile"
+            className="flex items-center gap-3 rounded-2xl border border-white/10 bg-white/5 p-3 text-xs hover:bg-white/10 transition-colors"
+          >
+            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-white text-xs font-black text-[#0b0b0b]">
+              {(user?.pseudonym ?? 'A')[0]}
+            </span>
+            <div className="min-w-0">
+              <p className="truncate font-bold text-white">{user?.pseudonym ?? 'Invité'}</p>
+              <p className="text-neutral-400 capitalize">{role}</p>
+            </div>
+          </Link>
+        </div>
+      </aside>
+
+      {/* Independent scrollable content pane */}
+      <div className="flex min-w-0 flex-1 flex-col lg:h-screen lg:overflow-hidden">
+        <header className="sticky top-0 z-20 flex h-16 shrink-0 items-center justify-between gap-3 border-b border-black/8 bg-[#cce5cf]/95 px-4 backdrop-blur-xs lg:px-8 dark:border-white/10 dark:bg-[#0c120e]/95">
+          <div className="flex items-center gap-3 lg:hidden">
+            <Link to="/dashboard">
+              <BrandMark />
+            </Link>
+          </div>
+
+          <div className="relative max-w-md flex-1">
+            <Search className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-neutral-500" />
+            <input
+              type="search"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder={t('common.searchMission')}
+              aria-label={t('common.searchMission')}
+              className="w-full rounded-full border border-black/10 bg-white py-2 pr-4 pl-10 text-sm text-[#0b0b0b] placeholder:text-neutral-500 dark:border-white/15 dark:bg-[#151e18] dark:text-white"
+            />
+          </div>
+
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setLanguage(language === 'fr' ? 'en' : 'fr')}
+              aria-label={language === 'fr' ? t('common.english') : t('common.french')}
+              className="inline-flex items-center gap-1 rounded-full border border-black/10 bg-white px-2.5 py-1.5 text-xs font-bold dark:border-white/15 dark:bg-[#151e18] cursor-pointer"
+            >
+              <Globe className="h-3.5 w-3.5" />
+              {language.toUpperCase()}
+            </button>
+
+            <button
+              type="button"
+              onClick={toggleTheme}
+              aria-label={theme === 'light' ? t('common.darkMode') : t('common.lightMode')}
+              className="rounded-full border border-black/10 bg-white p-2 dark:border-white/15 dark:bg-[#151e18] cursor-pointer"
+            >
+              {theme === 'light' ? <Moon className="h-4 w-4" /> : <Sun className="h-4 w-4" />}
+            </button>
+
+            <NotificationsPopover />
+
+            <Link
+              to="/profile"
+              className="hidden items-center gap-2 rounded-full border border-black/10 bg-white px-3 py-1.5 text-xs font-bold sm:inline-flex dark:border-white/15 dark:bg-[#151e18]"
+            >
+              <span className="flex h-5 w-5 items-center justify-center rounded-full bg-[#0b0b0b] text-[10px] font-black text-white dark:bg-[#f94e06]">
+                {(user?.pseudonym ?? 'A')[0]}
+              </span>
+              <span>{user?.pseudonym ?? t('nav.profile')}</span>
+            </Link>
+          </div>
+        </header>
+
+        <OfflineBanner />
+
+        <main className="w-full flex-1 lg:overflow-y-auto">
+          <div className="mx-auto w-full max-w-6xl p-4 pb-24 lg:px-8 lg:py-6 lg:pb-10">
+            {children}
+          </div>
+        </main>
+
+        {/* Mobile Bottom Navigation */}
+        <nav
+          aria-label={t('brand')}
+          className="fixed inset-x-0 bottom-0 z-30 flex items-center justify-around border-t border-black/15 bg-white py-2 lg:hidden dark:border-white/15 dark:bg-[#151e18]"
+        >
+          {mobileItems.map((item) => {
+            const Icon = item.icon;
+            return (
+              <NavLink
+                key={item.to}
+                to={item.to}
+                end={item.to === '/dashboard' || item.to === '/admin' || item.to === '/moderation'}
+                className={({ isActive }) =>
+                  `flex flex-col items-center gap-0.5 px-2 py-1 text-[11px] font-semibold ${
+                    isActive ? 'text-[#f94e06]' : 'text-neutral-600 dark:text-neutral-300'
+                  }`
+                }
+              >
+                <Icon className="h-4 w-4" />
+                <span className="truncate max-w-16">{t(item.labelKey)}</span>
+              </NavLink>
+            );
+          })}
+        </nav>
+      </div>
+    </div>
+  );
+}
