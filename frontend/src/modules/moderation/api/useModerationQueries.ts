@@ -90,6 +90,43 @@ export function useAddEvidenceMutation() {
   });
 }
 
+export function useReplaceEvidenceMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (payload: { disputeId: number; index: number; evidence_url: string }) => {
+      const res = await apiRequest<{ data: DisputeItem }>(
+        `/moderation/disputes/${payload.disputeId}/evidence/${payload.index}`,
+        {
+          method: 'PATCH',
+          body: JSON.stringify({ evidence_url: payload.evidence_url }),
+        }
+      );
+      return res.data;
+    },
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ['moderation', 'disputes'] });
+    },
+  });
+}
+
+export function useDeleteEvidenceMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (payload: { disputeId: number; index: number }) => {
+      const res = await apiRequest<{ data: DisputeItem }>(
+        `/moderation/disputes/${payload.disputeId}/evidence/${payload.index}`,
+        {
+          method: 'DELETE',
+        }
+      );
+      return res.data;
+    },
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ['moderation', 'disputes'] });
+    },
+  });
+}
+
 export function useResolveDisputeMutation() {
   const queryClient = useQueryClient();
   return useMutation({

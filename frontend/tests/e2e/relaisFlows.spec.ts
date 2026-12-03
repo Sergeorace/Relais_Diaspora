@@ -170,9 +170,12 @@ test.describe('Relais Diaspora — Vérification complète inter-pages', () => {
     await page.getByRole('button', { name: /Lever la restriction/i }).first().click();
     await expect(page.getByRole('button', { name: /Lever la restriction/i })).toHaveCount(0);
 
-    // 3. Litige #1031 -> Décision tracée -> Vérifier écriture dans Journal
+    // 3. Litige #1031 -> Modifier/Supprimer photo preuve -> Décision tracée -> Journal
     await page.locator('a[href="/moderation/disputes"]').first().click();
     await expect(page.getByText('#1031')).toBeVisible();
+    await expect(page.getByText(/^Modifier$/i).first()).toBeVisible();
+    await page.getByRole('button', { name: /Supprimer 1/i }).first().click();
+    await expect(page.getByRole('button', { name: /Supprimer 1/i })).toHaveCount(0);
     await page.getByRole('button', { name: /Rembourser le client/i }).first().click();
 
     await page.locator('a[href="/admin/ledger"]').first().click();

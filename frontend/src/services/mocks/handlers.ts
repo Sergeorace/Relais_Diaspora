@@ -898,6 +898,35 @@ export const handlers = [
     return HttpResponse.json({ data: dispute });
   }),
 
+  http.patch('*/api/v1/moderation/disputes/:id/evidence/:index', async ({ params, request }) => {
+    const id = Number(params.id);
+    const index = Number(params.index);
+    const db = getMockDb();
+    const dispute = db.disputes.find((d) => d.id === id);
+    if (!dispute) return HttpResponse.json({ message: 'Litige introuvable' }, { status: 404 });
+    if (Number.isNaN(index) || index < 0 || index >= dispute.evidence_urls.length) {
+      return HttpResponse.json({ message: 'Photo preuve introuvable' }, { status: 404 });
+    }
+    const body = (await request.json().catch(() => ({}))) as { evidence_url?: string };
+    if (body.evidence_url) {
+      dispute.evidence_urls[index] = body.evidence_url;
+    }
+    return HttpResponse.json({ data: dispute });
+  }),
+
+  http.delete('*/api/v1/moderation/disputes/:id/evidence/:index', ({ params }) => {
+    const id = Number(params.id);
+    const index = Number(params.index);
+    const db = getMockDb();
+    const dispute = db.disputes.find((d) => d.id === id);
+    if (!dispute) return HttpResponse.json({ message: 'Litige introuvable' }, { status: 404 });
+    if (Number.isNaN(index) || index < 0 || index >= dispute.evidence_urls.length) {
+      return HttpResponse.json({ message: 'Photo preuve introuvable' }, { status: 404 });
+    }
+    dispute.evidence_urls.splice(index, 1);
+    return HttpResponse.json({ data: dispute });
+  }),
+
   http.post('*/api/v1/moderation/disputes/:id/resolve', async ({ params, request }) => {
     const id = Number(params.id);
     const db = getMockDb();
