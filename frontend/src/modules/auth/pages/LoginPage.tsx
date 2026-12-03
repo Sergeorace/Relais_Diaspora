@@ -65,8 +65,12 @@ export function LoginPage() {
 
   const quickLogin = async (role: UserRole, email: string) => {
     setFormError(null);
-    const user = await loginMutation.mutateAsync({ email, password: 'password123', role });
-    navigate(targetRouteForRole(user.role));
+    try {
+      const user = await loginMutation.mutateAsync({ email, password: 'password123', role });
+      navigate(targetRouteForRole(user.role));
+    } catch (err) {
+      setFormError(err instanceof Error ? err.message : t('common.retry'));
+    }
   };
 
   return (

@@ -186,4 +186,20 @@ test.describe('Relais Diaspora — Vérification complète inter-pages', () => {
     await page.locator('a[href="/admin/settings"]').first().click();
     await page.getByRole('button', { name: /Enregistrer/i }).click();
   });
+
+  test('connexion Admin sans Service Worker (repli MSW en mémoire)', async ({
+    browser,
+    baseURL,
+  }) => {
+    const context = await browser.newContext({ baseURL, serviceWorkers: 'block' });
+    const page = await context.newPage();
+    await page.goto('/login');
+    await expect(page.getByRole('button', { name: /^Admin$/i })).toBeVisible({
+      timeout: 15_000,
+    });
+    await page.getByRole('button', { name: /^Admin$/i }).click();
+    await expect(page).toHaveURL(/\/admin/);
+    await expect(page.getByRole('heading', { name: /Vue d’ensemble/i })).toBeVisible();
+    await context.close();
+  });
 });

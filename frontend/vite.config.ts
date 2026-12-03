@@ -85,10 +85,12 @@ export default defineConfig(({ mode }) => {
       watch: {
         ignored: ['**/public/mockServiceWorker.js', '**/tsconfig.app.tsbuildinfo'],
       },
-      proxy: {
-        '/api': 'http://localhost',
-        '/app': { target: 'ws://localhost', ws: true },
-      },
+      proxy: useMocks
+        ? undefined
+        : {
+            '/api': 'http://localhost',
+            '/app': { target: 'ws://localhost', ws: true },
+          },
     },
     test: {
       environment: 'jsdom',

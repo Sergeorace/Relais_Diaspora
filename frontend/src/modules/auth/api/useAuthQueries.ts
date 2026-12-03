@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { apiRequest } from '../../../services/api';
-import { clearAccessToken, setAccessToken } from '../../../services/auth';
+import { clearAccessToken, getAccessToken, setAccessToken } from '../../../services/auth';
 import { sanitizePublicUser } from '../../../lib/contactFilter';
 import { useAppStore } from '../../../lib/store';
 import type { PublicUser } from '../../../types/domain';
@@ -12,14 +12,17 @@ export function useCurrentUser() {
   return useQuery<PublicUser | null>({
     queryKey: ['auth', 'me'],
     queryFn: async () => {
+      const tokenBefore = getAccessToken();
       try {
         const res = await apiRequest<{ user: PublicUser }>('/auth/me');
         const clean = sanitizePublicUser(res.user);
         setCurrentUser(clean);
         return clean;
       } catch {
-        setCurrentUser(null);
-        return null;
+        if (getAccessToken() === tokenBefore) {
+          setCurrentUser(null);
+        }
+        return useAppStore.getState().currentUser;
       }
     },
     staleTime: 60_000,
@@ -33,6 +36,7 @@ export function useLoginMutation() {
 
   return useMutation({
     mutationFn: async (payload: LoginPayload) => {
+      await queryClient.cancelQueries({ queryKey: ['auth', 'me'] });
       const res = await apiRequest<AuthResponse>('/auth/login', {
         method: 'POST',
         body: JSON.stringify(payload),
