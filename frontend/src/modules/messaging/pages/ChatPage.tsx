@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { ImagePlus, Phone, Send, ShieldAlert, Video, Check, CheckCheck, Clock } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
@@ -31,6 +31,11 @@ export function ChatPage() {
   const [draft, setDraft] = useState('');
   const [attachment, setAttachment] = useState<string | null>(null);
   const [queuedLocal, setQueuedLocal] = useState<string[]>([]);
+  const messagesEndRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    messagesEndRef.current?.scrollIntoView?.({ behavior: 'smooth' });
+  }, [messages.length, queuedLocal.length]);
 
   const handleImageAttach = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -57,14 +62,18 @@ export function ChatPage() {
       return;
     }
 
-    const res = await sendMutation.mutateAsync({
-      body: trimmed || '[Photo]',
-      attachment_url: attachment,
-    });
-    setDraft('');
-    setAttachment(null);
-    if (res.moderated) {
-      showToast(res.data.moderation_reason ?? t('messaging.blockedReason'), 'warning');
+    try {
+      const res = await sendMutation.mutateAsync({
+        body: trimmed || '[Photo]',
+        attachment_url: attachment,
+      });
+      setDraft('');
+      setAttachment(null);
+      if (res.moderated) {
+        showToast(res.data.moderation_reason ?? t('messaging.blockedReason'), 'warning');
+      }
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : t('common.retry'), 'error');
     }
   };
 
@@ -180,6 +189,7 @@ export function ChatPage() {
                 </span>
               </div>
             ))}
+            <div ref={messagesEndRef} />
           </div>
 
           <form

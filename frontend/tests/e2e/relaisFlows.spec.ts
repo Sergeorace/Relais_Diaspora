@@ -44,16 +44,23 @@ test.describe('Relais Diaspora — Vérification complète inter-pages', () => {
     await expect(page).toHaveURL(/\/missions\/\d+/);
     await expect(page.getByText(/Code de remise/i)).toBeVisible();
 
-    // 5. Appel audio LiveKit -> Raccrocher -> Retour mission
-    await page.locator('a[href*="/call/"]').first().click();
-    await expect(page).toHaveURL(/\/call\/\d+/);
+    // 5. Appel audio & vidéo LiveKit -> Muet -> Raccrocher -> Retour mission
+    await page.locator('a[href*="kind=video"]').first().click();
+    await expect(page).toHaveURL(/\/call\/\d+\?kind=video/);
     await expect(page.getByText(/Appel dans l’application/i)).toBeVisible();
+    await page.getByRole('button', { name: /Muet/i }).click();
+    await expect(page.getByText(/Micro coupé/i)).toBeVisible();
+    await expect(page.getByRole('button', { name: /Caméra/i })).toBeVisible();
     await page.getByRole('button', { name: /Raccrocher/i }).click();
     await expect(page).toHaveURL(/\/missions\/\d+/);
 
-    // 6. Messagerie + détection de numéro bloqué
+    // 6. Messagerie temps réel : message normal -> réponse automatique + message bloqué
     await page.locator('a[href^="/messages/"]').first().click();
     await expect(page).toHaveURL(/\/messages\/\d+/);
+    await page.getByPlaceholder(/Écrire un message/i).fill('Merci, tenez-moi informé dès le départ.');
+    await page.getByRole('button', { name: /Envoyer/i }).click();
+    await expect(page.getByText(/Merci, tenez-moi informé dès le départ/i)).toBeVisible();
+    await expect(page.getByText(/Bien reçu sur #/i).first()).toBeVisible({ timeout: 5000 });
     await page.getByPlaceholder(/Écrire un message/i).fill('Mon WhatsApp est +228 90 12 34 56');
     await page.getByRole('button', { name: /Envoyer/i }).click();
     await expect(page.getByText(/Contact masqué/i).first()).toBeVisible();

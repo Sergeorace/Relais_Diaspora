@@ -5,21 +5,48 @@ import { getRealtimeClient } from '../../../services/realtime';
 import { cacheMissionMessages, readCachedMessages } from '../../../lib/offlineStore';
 import type { CallTokenResponse, ChatMessageItem } from '../types';
 
+const CHAT_CHANNEL_NAME = 'relais-diaspora-chat';
+
+function broadcastChatUpdate(missionId: number): void {
+  if (typeof BroadcastChannel !== 'undefined') {
+    const ch = new BroadcastChannel(CHAT_CHANNEL_NAME);
+    ch.postMessage({ missionId });
+    ch.close();
+  }
+}
+
 export function useMissionMessages(missionId: number | undefined) {
   const queryClient = useQueryClient();
 
   useEffect(() => {
-    if (!missionId || import.meta.env.VITE_USE_MOCKS === 'true') return;
-    const echo = getRealtimeClient();
-    if (!echo) return;
+    if (!missionId) return;
 
-    const channel = echo.private(`mission.${missionId}`);
-    channel.listen('MessageSent', () => {
-      void queryClient.invalidateQueries({ queryKey: ['messages', missionId] });
-    });
+    let channelRef: BroadcastChannel | null = null;
+    if (typeof BroadcastChannel !== 'undefined') {
+      channelRef = new BroadcastChannel(CHAT_CHANNEL_NAME);
+      channelRef.onmessage = (event: MessageEvent<{ missionId?: number }>) => {
+        if (event.data?.missionId === missionId) {
+          void queryClient.invalidateQueries({ queryKey: ['messages', missionId] });
+        }
+      };
+    }
+
+    if (import.meta.env.VITE_USE_MOCKS !== 'true') {
+      const echo = getRealtimeClient();
+      if (echo) {
+        const channel = echo.private(`mission.${missionId}`);
+        channel.listen('MessageSent', () => {
+          void queryClient.invalidateQueries({ queryKey: ['messages', missionId] });
+        });
+        return () => {
+          channelRef?.close();
+          echo.leave(`mission.${missionId}`);
+        };
+      }
+    }
 
     return () => {
-      echo.leave(`mission.${missionId}`);
+      channelRef?.close();
     };
   }, [missionId, queryClient]);
 
@@ -61,6 +88,21 @@ export function useSendMessageMutation(missionId: number) {
         res.data,
       ]);
       void queryClient.invalidateQueries({ queryKey: ['notifications'] });
+      broadcastChatUpdate(missionId);
+
+      if (import.meta.env.VITE_USE_MOCKS === 'true' && !res.moderated) {
+        window.setTimeout(() => {
+          void apiRequest<{ data: ChatMessageItem | null }>(`/missions/${missionId}/peer-reply`, {
+            method: 'POST',
+          })
+            .then(() => {
+              void queryClient.invalidateQueries({ queryKey: ['messages', missionId] });
+              void queryClient.invalidateQueries({ queryKey: ['notifications'] });
+              broadcastChatUpdate(missionId);
+            })
+            .catch(() => undefined);
+        }, 1200);
+      }
     },
   });
 }

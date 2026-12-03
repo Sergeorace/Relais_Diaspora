@@ -687,6 +687,41 @@ export const handlers = [
     return HttpResponse.json({ data: msg, moderated: false }, { status: 201 });
   }),
 
+  http.post('*/api/v1/missions/:id/peer-reply', ({ params }) => {
+    const id = Number(params.id);
+    const db = getMockDb();
+    const user = getActiveUser();
+    const mission = db.missions.find((m) => m.id === id);
+    if (!mission) {
+      return HttpResponse.json({ data: null });
+    }
+    const existing = db.messagesByMission[id] ?? [];
+    for (const m of existing) {
+      m.status = 'read';
+    }
+    const peer = user?.role === 'intervenant' ? mission.client : mission.intervenant;
+    const reply = {
+      id: nextMockId(),
+      mission_id: id,
+      body_filtered: `Bien reçu sur ${mission.reference}, je traite votre demande et vous tiens informé(e) ici.`,
+      moderation_action: 'allowed' as const,
+      moderation_reason: null,
+      risk_score: 0,
+      attachment_url: null,
+      sender: sanitizePublicUser(peer),
+      status: 'read' as const,
+      created_at: new Date().toISOString(),
+    };
+    db.messagesByMission[id] = [...existing, reply];
+    pushMockNotification(
+      `Réponse de ${peer.pseudonym} · ${mission.reference}`,
+      reply.body_filtered,
+      'message',
+      `/messages/${id}`
+    );
+    return HttpResponse.json({ data: reply }, { status: 201 });
+  }),
+
   http.post('*/api/v1/missions/:id/call-token', async ({ params, request }) => {
     const id = Number(params.id);
     const body = (await request.json().catch(() => ({}))) as { kind?: 'audio' | 'video' };
