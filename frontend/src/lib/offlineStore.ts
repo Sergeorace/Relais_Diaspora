@@ -54,6 +54,19 @@ export async function savePersistedNotificationReadAll(): Promise<void> {
   );
 }
 
+export async function readOfflineMeta<T>(key: string): Promise<T | null> {
+  const db = await getDb().catch(() => null);
+  if (!db) return null;
+  const saved = await db.get('meta', key).catch(() => null);
+  return saved !== undefined && saved !== null ? (saved as T) : null;
+}
+
+export async function writeOfflineMeta(key: string, value: unknown): Promise<void> {
+  const db = await getDb().catch(() => null);
+  if (!db) return;
+  await db.put('meta', value, key);
+}
+
 const DEFAULT_BRANDING: ReceiptBranding = {
   receipt_signer_name: 'Amélé Rolande GOLI',
   receipt_signer_title: 'Direction · Relais Diaspora',

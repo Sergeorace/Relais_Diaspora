@@ -12,6 +12,7 @@ import type {
   PublicUser,
   ServiceRequestItem,
 } from '../../types/domain';
+import { readOfflineMeta, writeOfflineMeta } from '../../lib/offlineStore';
 import { computeEscrowQuote } from '../../lib/format';
 
 export interface MockAccountRecord {
@@ -701,7 +702,10 @@ function createInitialDb(): MockDbState {
   };
 }
 
-const globalDbHolder = globalThis as { __RELAIS_MOCK_DB__?: MockDbState };
+const globalDbHolder = globalThis as {
+  __RELAIS_MOCK_DB__?: MockDbState;
+  __RELAIS_MOCK_DB_HYDRATED__?: Promise<void>;
+};
 let db: MockDbState =
   !import.meta.env.VITEST && globalDbHolder.__RELAIS_MOCK_DB__
     ? globalDbHolder.__RELAIS_MOCK_DB__
@@ -714,7 +718,35 @@ export function getMockDb(): MockDbState {
 export function resetMockDb(): MockDbState {
   db = createInitialDb();
   globalDbHolder.__RELAIS_MOCK_DB__ = db;
+  globalDbHolder.__RELAIS_MOCK_DB_HYDRATED__ = undefined;
   return db;
+}
+
+export async function ensureMockDbHydrated(): Promise<void> {
+  if (import.meta.env.VITEST || typeof window === 'undefined') return;
+  if (!globalDbHolder.__RELAIS_MOCK_DB_HYDRATED__) {
+    globalDbHolder.__RELAIS_MOCK_DB_HYDRATED__ = (async () => {
+      try {
+        const saved = await readOfflineMeta<Partial<MockDbState>>('mock_db_state');
+        if (saved && Array.isArray(saved.accounts) && Array.isArray(saved.contactAlerts)) {
+          db = { ...createInitialDb(), ...saved };
+          globalDbHolder.__RELAIS_MOCK_DB__ = db;
+        }
+      } catch {
+        // Keep in-memory initial DB when IndexedDB is unavailable
+      }
+    })();
+  }
+  await globalDbHolder.__RELAIS_MOCK_DB_HYDRATED__;
+}
+
+export async function persistMockDb(): Promise<void> {
+  if (import.meta.env.VITEST || typeof window === 'undefined') return;
+  try {
+    await writeOfflineMeta('mock_db_state', db);
+  } catch {
+    // Ignore storage quota / private mode failures gracefully
+  }
 }
 
 export function getActiveUser(): PublicUser | null {

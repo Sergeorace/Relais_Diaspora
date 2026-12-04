@@ -30,7 +30,11 @@ async function enableMocking() {
         );
       }
     }
-    const { worker } = await import('./services/mocks/browser');
+    const [{ ensureMockDbHydrated }, { worker }] = await Promise.all([
+      import('./services/mocks/db'),
+      import('./services/mocks/browser'),
+    ]);
+    await withTimeout(ensureMockDbHydrated(), 1000);
     await withTimeout(
       worker.start({
         onUnhandledRequest: 'bypass',

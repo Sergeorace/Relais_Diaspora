@@ -25,7 +25,7 @@ test.describe('Relais Diaspora — Vérification complète inter-pages', () => {
     await page.getByRole('button', { name: /Notifications/i }).click();
     await expect(page.getByRole('button', { name: /Tester une notification/i })).toBeVisible();
     await page.getByRole('button', { name: /Tester une notification/i }).click();
-    await expect(page.getByText(/Alerte Relais Diaspora/i)).toBeVisible();
+    await expect(page.getByText(/Alerte Relais Diaspora/i).first()).toBeVisible();
     await page.getByRole('button', { name: /Tout marquer lu/i }).click();
     await expect(page.getByRole('button', { name: /Tout marquer lu/i })).toHaveCount(0);
 
@@ -42,7 +42,7 @@ test.describe('Relais Diaspora — Vérification complète inter-pages', () => {
     await expect(page).toHaveURL(/\/notifications/);
     await expect(page.getByRole('heading', { name: /^Notifications$/i })).toBeVisible();
     await page.getByRole('button', { name: /Tester une notification/i }).click();
-    await expect(page.getByText(/Alerte Relais Diaspora/i)).toBeVisible();
+    await expect(page.getByText(/Alerte Relais Diaspora/i).first()).toBeVisible();
     await page.getByRole('button', { name: /Non lues/i }).click();
     await page.getByRole('button', { name: /Tout marquer lu/i }).click();
     await expect(page.getByText(/aucune notification non lue/i)).toBeVisible();
@@ -162,12 +162,16 @@ test.describe('Relais Diaspora — Vérification complète inter-pages', () => {
     await expect(page.getByText('Ama R.')).toBeVisible();
     await page.getByRole('button', { name: /^Valider$/i }).first().click();
 
-    // 2. Modération alertes -> Restaurer alerte -> Lever restriction Utilisateurs
+    // 2. Modération alertes -> Restaurer alerte -> Persistance après F5 -> Lever restriction
     await page.locator('a[href="/moderation"]').first().click();
     await expect(page.getByText('Yao B.')).toBeVisible();
     await expect(page.getByRole('button', { name: /^Restaurer$/i }).first()).toBeVisible();
     await page.getByRole('button', { name: /^Restaurer$/i }).first().click();
     await expect(page.getByText(/Alerte restaurée/i)).toBeVisible();
+    await expect(page.getByRole('button', { name: /^Restaurer$/i })).toHaveCount(0);
+    await page.reload();
+    await expect(page).toHaveURL(/\/moderation/);
+    await expect(page.getByRole('button', { name: /^Restaurer$/i })).toHaveCount(0);
     await page.locator('a[href="/admin/users"]').first().click();
     await expect(page.getByText('Yao B.')).toBeVisible();
     await page.getByRole('button', { name: /Lever la restriction/i }).first().click();

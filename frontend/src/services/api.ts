@@ -23,10 +23,12 @@ function isMswControllerActive(): boolean {
 }
 
 async function runInMemoryMock(path: string, fetchInit: RequestInit): Promise<Response | null> {
-  const [{ getResponse }, { handlers }] = await Promise.all([
+  const [{ ensureMockDbHydrated }, { getResponse }, { handlers }] = await Promise.all([
+    import('./mocks/db'),
     import('msw'),
     import('./mocks/handlers'),
   ]);
+  await ensureMockDbHydrated();
   const fullUrl = new URL(`${API_BASE}${path}`, window.location.origin).toString();
   const req = new Request(fullUrl, fetchInit);
   const mocked = await getResponse(handlers, req);
@@ -88,6 +90,12 @@ export async function apiRequest<T>(path: string, options: RequestInit = {}): Pr
         ? (payload as { message: string }).message
         : `Erreur API (${response.status})`;
     throw new ApiError(msg, response.status, payload);
+  }
+
+  const method = (options.method ?? 'GET').toUpperCase();
+  if (canUseInMemoryFallback && method !== 'GET') {
+    const { persistMockDb } = await import('./mocks/db');
+    await persistMockDb();
   }
 
   return payload as T;
