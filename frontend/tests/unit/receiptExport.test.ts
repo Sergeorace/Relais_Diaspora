@@ -30,7 +30,7 @@ const customBranding: ReceiptBranding = {
 };
 
 describe('Receipt PDF and Excel exports', () => {
-  it('builds a valid PDF 1.4 receipt containing date/time and signer', () => {
+  it('builds a valid PDF 1.4 receipt with background watermark and no signature section', () => {
     const exportedAt = '2026-12-03T20:11:56Z';
     const bytes = buildReceiptPdfBytes(samplePayment, customBranding, exportedAt);
     const text = new TextDecoder('latin1').decode(bytes);
@@ -38,12 +38,14 @@ describe('Receipt PDF and Excel exports', () => {
     expect(text).toContain('xref');
     expect(text).toContain('%%EOF');
     expect(text).toContain('#2001');
-    expect(text).toContain('Koffi Mensah');
-    expect(text).toContain('Responsable Financier');
+    expect(text).toContain('diaspo');
     expect(text).toContain(formatReceiptDateTime(exportedAt));
+    expect(text).not.toContain('Koffi Mensah');
+    expect(text).not.toContain('Responsable Financier');
+    expect(text).not.toContain('Valid');
   });
 
-  it('builds a valid PKZIP .xlsx workbook containing date/time and signer', () => {
+  it('builds a valid PKZIP .xlsx workbook without signature rows', () => {
     const exportedAt = '2026-12-03T20:11:56Z';
     const bytes = buildReceiptXlsxBytes(samplePayment, customBranding, exportedAt);
     expect(bytes[0]).toBe(0x50);
@@ -52,7 +54,8 @@ describe('Receipt PDF and Excel exports', () => {
     const decoded = new TextDecoder('utf-8').decode(bytes);
     expect(decoded).toContain('xl/worksheets/sheet1.xml');
     expect(decoded).toContain('#2001');
-    expect(decoded).toContain('Koffi Mensah');
+    expect(decoded).not.toContain('Koffi Mensah');
+    expect(decoded).not.toContain('Signataire');
     expect(decoded).toContain(formatReceiptDateTime(samplePayment.created_at));
     expect(decoded).toContain(formatReceiptDateTime(exportedAt));
   });

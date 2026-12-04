@@ -1,11 +1,5 @@
 import type { LedgerEntryItem, PaymentItem, ReceiptBranding } from '../types/domain';
 
-const DEFAULT_BRANDING: ReceiptBranding = {
-  receipt_signer_name: 'Amélé Rolande GOLI',
-  receipt_signer_title: 'Direction · diaspo',
-  receipt_signature_data_url: null,
-};
-
 // diaspo site palette in PDF RGB [0..1]
 const COLOR_BLACK = '0.043 0.043 0.043'; // #0B0B0B
 const COLOR_ORANGE = '0.976 0.306 0.024'; // #F94E06
@@ -273,9 +267,8 @@ function pdfWaveChrome(ops: number[], subtitle: string): void {
       '189 655 85 663 0 687 c\nf\n'
   );
 
-  // Official diaspo emblem & subtitle in dark wave
-  pdfDiaspoLogo(ops, 52, 766, 44);
-  pdfText(ops, 108, 783, 11, subtitle.toUpperCase(), { bold: true, rgb: COLOR_MINT_LIGHT });
+  // Subtitle inside dark wave (watermark logo lives in background)
+  pdfText(ops, 46, 784, 11, subtitle.toUpperCase(), { bold: true, rgb: COLOR_MINT_LIGHT });
 
   // Bottom orange accent wave ribbon above bottom dark wave
   pushAscii(
@@ -302,7 +295,6 @@ function truncateText(text: string, maxLen: number): string {
 
 function assemblePdfDocument(
   streamOps: number[],
-  signatureRaster: PdfRasterImage | null,
   pageSize: { width: number; height: number } = { width: 595, height: 842 }
 ): Uint8Array {
   const pdf: number[] = [];
@@ -322,10 +314,9 @@ function assemblePdfDocument(
 
   writeObj(1, '<< /Type /Catalog /Pages 2 0 R >>');
   writeObj(2, '<< /Type /Pages /Kids [3 0 R] /Count 1 >>');
-  const xObjectRes = signatureRaster ? ' /XObject << /Im1 7 0 R >>' : '';
   writeObj(
     3,
-    `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${pageSize.width} ${pageSize.height}] /Resources << /Font << /F1 4 0 R /F2 5 0 R >>${xObjectRes} >> /Contents 6 0 R >>`
+    `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${pageSize.width} ${pageSize.height}] /Resources << /Font << /F1 4 0 R /F2 5 0 R >> >> /Contents 6 0 R >>`
   );
   writeObj(4, '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>');
   writeObj(
@@ -339,19 +330,6 @@ function assemblePdfDocument(
   pushAscii(obj6, '\nendstream');
   writeObj(6, obj6);
 
-  if (signatureRaster) {
-    const obj7: number[] = [];
-    pushAscii(
-      obj7,
-      `<< /Type /XObject /Subtype /Image /Width ${signatureRaster.width} /Height ${signatureRaster.height} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Length ${signatureRaster.rgbBytes.length} >>\nstream\n`
-    );
-    for (let i = 0; i < signatureRaster.rgbBytes.length; i += 1) {
-      obj7.push(signatureRaster.rgbBytes[i]);
-    }
-    pushAscii(obj7, '\nendstream');
-    writeObj(7, obj7);
-  }
-
   const xrefStart = pdf.length;
   pushAscii(pdf, `xref\n0 ${offsets.length}\n0000000000 65535 f \n`);
   for (let i = 1; i < offsets.length; i += 1) {
@@ -363,55 +341,6 @@ function assemblePdfDocument(
   );
 
   return new Uint8Array(pdf);
-}
-
-export interface PdfRasterImage {
-  width: number;
-  height: number;
-  rgbBytes: Uint8Array;
-}
-
-async function rasterizeSignatureForPdf(
-  dataUrl: string | null | undefined
-): Promise<PdfRasterImage | null> {
-  if (!dataUrl || typeof document === 'undefined' || typeof Image === 'undefined') {
-    return null;
-  }
-  return new Promise((resolve) => {
-    const img = new Image();
-    img.onload = () => {
-      try {
-        const srcW = Math.max(1, img.width);
-        const srcH = Math.max(1, img.height);
-        const scale = Math.min(240 / srcW, 110 / srcH);
-        const targetW = Math.max(24, Math.round(srcW * scale));
-        const targetH = Math.max(24, Math.round(srcH * scale));
-        const canvas = document.createElement('canvas');
-        canvas.width = targetW;
-        canvas.height = targetH;
-        const ctx = canvas.getContext('2d');
-        if (!ctx) {
-          resolve(null);
-          return;
-        }
-        ctx.fillStyle = '#f4fbf5';
-        ctx.fillRect(0, 0, targetW, targetH);
-        ctx.drawImage(img, 0, 0, targetW, targetH);
-        const rgba = ctx.getImageData(0, 0, targetW, targetH).data;
-        const rgb = new Uint8Array(targetW * targetH * 3);
-        for (let i = 0, j = 0; i < rgba.length; i += 4, j += 3) {
-          rgb[j] = rgba[i];
-          rgb[j + 1] = rgba[i + 1];
-          rgb[j + 2] = rgba[i + 2];
-        }
-        resolve({ width: targetW, height: targetH, rgbBytes: rgb });
-      } catch {
-        resolve(null);
-      }
-    };
-    img.onerror = () => resolve(null);
-    img.src = dataUrl;
-  });
 }
 
 function receiptStateLabel(state: PaymentItem['state']): string {
@@ -458,9 +387,8 @@ function pdfPill(
 
 export function buildReceiptPdfBytes(
   payment: PaymentItem,
-  branding: ReceiptBranding = DEFAULT_BRANDING,
-  exportedAtIso: string = new Date().toISOString(),
-  signatureRaster: PdfRasterImage | null = null
+  _branding?: ReceiptBranding,
+  exportedAtIso: string = new Date().toISOString()
 ): Uint8Array {
   const W = 842;
   const H = 430;
@@ -499,9 +427,6 @@ export function buildReceiptPdfBytes(
   );
   pushAscii(ops, `${COLOR_ORANGE} rg\n654 0 m\n${W} 0 l\n${W} 115 l\n775 62 722 32 654 0 c\nf\n`);
   pushAscii(ops, `${COLOR_BLACK} rg\n700 0 m\n${W} 0 l\n${W} 86 l\n790 44 745 20 700 0 c\nf\n`);
-
-  // Official diaspo emblem (no black box) inside top-left wave + Receipt Title at top-right
-  pdfDiaspoLogo(ops, 20, 376, 42);
 
   pdfText(ops, 470, 358, 25, 'REÇU DE PAIEMENT', { bold: true, rgb: COLOR_BLACK });
   pdfLine(ops, 470, 348, 786, 348, COLOR_BLACK, 1.4);
@@ -579,47 +504,15 @@ export function buildReceiptPdfBytes(
     rgb: COLOR_ORANGE,
   });
 
-  // Bottom-right "Validé par" + Signature line + proportional signature
-  pdfText(ops, 470, 74, 9.5, 'Validé', { bold: true });
-  pdfText(ops, 470, 62, 9.5, 'par', { bold: true });
-
-  if (signatureRaster) {
-    const maxDrawW = 160;
-    const maxDrawH = 58;
-    const drawScale = Math.min(maxDrawW / signatureRaster.width, maxDrawH / signatureRaster.height);
-    const drawW = signatureRaster.width * drawScale;
-    const drawH = signatureRaster.height * drawScale;
-    const drawX = 524 + (176 - drawW) / 2;
-    const drawY = 68;
-    pushAscii(
-      ops,
-      `q\n${drawW.toFixed(2)} 0 0 ${drawH.toFixed(2)} ${drawX.toFixed(2)} ${drawY.toFixed(2)} cm\n/Im1 Do\nQ\n`
-    );
-  } else {
-    pushAscii(
-      ops,
-      `${COLOR_ORANGE} RG\n1.8 w\n544 82 m 570 104 596 72 624 94 c 648 108 668 78 690 90 c S\n`
-    );
-  }
-
-  pdfLine(ops, 514, 62, 704, 62, COLOR_TEXT_MUTED, 0.8);
-  pdfText(ops, 514, 46, 9.5, branding.receipt_signer_name || DEFAULT_BRANDING.receipt_signer_name, {
-    bold: true,
-  });
-  pdfText(ops, 514, 33, 8, branding.receipt_signer_title || DEFAULT_BRANDING.receipt_signer_title, {
-    rgb: COLOR_TEXT_MUTED,
-  });
-
-  return assemblePdfDocument(ops, signatureRaster, { width: W, height: H });
+  return assemblePdfDocument(ops, { width: W, height: H });
 }
 
 export async function downloadReceiptPdf(
   payment: PaymentItem,
-  branding: ReceiptBranding = DEFAULT_BRANDING,
+  branding?: ReceiptBranding,
   exportedAtIso: string = new Date().toISOString()
 ): Promise<void> {
-  const raster = await rasterizeSignatureForPdf(branding.receipt_signature_data_url);
-  const bytes = buildReceiptPdfBytes(payment, branding, exportedAtIso, raster);
+  const bytes = buildReceiptPdfBytes(payment, branding, exportedAtIso);
   const blob = new Blob([bytes as unknown as BlobPart], { type: 'application/pdf' });
   triggerBlobDownload(blob, `${receiptSlug(payment)}.pdf`);
 }
@@ -724,7 +617,7 @@ export function buildPersonalDataPdfBytes(data: Record<string, unknown>): Uint8A
     rgb: COLOR_MINT_LIGHT,
   });
 
-  return assemblePdfDocument(ops, null);
+  return assemblePdfDocument(ops);
 }
 
 export function downloadPersonalDataPdf(
@@ -894,7 +787,7 @@ function buildTabularXlsxBytes(sheetName: string, rows: Array<Array<string | num
 
 export function buildReceiptXlsxBytes(
   payment: PaymentItem,
-  branding: ReceiptBranding = DEFAULT_BRANDING,
+  _branding?: ReceiptBranding,
   exportedAtIso: string = new Date().toISOString()
 ): Uint8Array {
   return buildTabularXlsxBytes('Recu', [
@@ -911,18 +804,12 @@ export function buildReceiptXlsxBytes(
     ['Référence versement', payment.payout_reference ?? '-'],
     ['Date et heure opération', formatReceiptDateTime(payment.created_at)],
     ['Date et heure émission', formatReceiptDateTime(exportedAtIso)],
-    ['Signataire', branding.receipt_signer_name || DEFAULT_BRANDING.receipt_signer_name],
-    ['Fonction', branding.receipt_signer_title || DEFAULT_BRANDING.receipt_signer_title],
-    [
-      'Signature importée',
-      branding.receipt_signature_data_url ? 'Oui' : 'Signature électronique par défaut',
-    ],
   ]);
 }
 
 export function downloadReceiptExcel(
   payment: PaymentItem,
-  branding: ReceiptBranding = DEFAULT_BRANDING,
+  branding?: ReceiptBranding,
   exportedAtIso: string = new Date().toISOString()
 ): void {
   const bytes = buildReceiptXlsxBytes(payment, branding, exportedAtIso);
