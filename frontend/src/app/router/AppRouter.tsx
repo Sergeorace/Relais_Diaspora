@@ -79,7 +79,7 @@ const AdminLedgerPage = lazy(() =>
 function RouteFallback() {
   return (
     <div className="flex min-h-screen items-center justify-center bg-[#cce5cf] text-sm font-bold dark:bg-[#0c120e]">
-      Relais Diaspora…
+      diaspo…
     </div>
   );
 }

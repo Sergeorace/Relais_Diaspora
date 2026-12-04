@@ -1106,7 +1106,7 @@ export const handlers = [
 
   http.post('*/api/v1/notifications/test', () => {
     pushMockNotification(
-      'Alerte Relais Diaspora',
+      'Alerte diaspo',
       'Vos notifications temps réel et navigateur sont bien opérationnelles.',
       'mission',
       '/missions'

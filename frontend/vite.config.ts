@@ -26,8 +26,8 @@ export default defineConfig(({ mode }) => {
           'icons/icon-512.svg',
         ],
         manifest: {
-          name: 'Relais Diaspora — Missions & Services au Pays',
-          short_name: 'Relais Diaspora',
+          name: 'diaspo — Missions & Services au Pays',
+          short_name: 'diaspo',
           description:
             'Commander, suivre et payer en séquestre FCFA des courses et services au pays sans jamais exposer ses contacts.',
           theme_color: '#f94e06',

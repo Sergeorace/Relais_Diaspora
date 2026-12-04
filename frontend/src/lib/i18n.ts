@@ -4,7 +4,7 @@ import { initReactI18next } from 'react-i18next';
 const resources = {
   fr: {
     translation: {
-      brand: 'Relais Diaspora',
+      brand: 'diaspo',
       common: {
         loading: 'Chargement...',
         retry: 'Réessayer',
@@ -43,7 +43,7 @@ const resources = {
         readyTitle: 'Prêt à commencer ?',
         readySub:
           'Connectez-vous ou créez votre compte client ou intervenant. Un code OTP simulé sécurise chaque connexion.',
-        copyright: 'Relais Diaspora · copyright@2026',
+        copyright: 'diaspo · copyright@2026',
         legalLinks: 'Données personnelles · Mentions légales · Contact',
       },
       auth: {
@@ -371,7 +371,7 @@ const resources = {
   },
   en: {
     translation: {
-      brand: 'Relais Diaspora',
+      brand: 'diaspo',
       common: {
         loading: 'Loading...',
         retry: 'Retry',
@@ -409,7 +409,7 @@ const resources = {
         promisesSub: 'Trust relies on the platform, never on exposing phone numbers.',
         readyTitle: 'Ready to start?',
         readySub: 'Sign in or create your client or provider account.',
-        copyright: 'Relais Diaspora · copyright@2026',
+        copyright: 'diaspo · copyright@2026',
         legalLinks: 'Privacy · Legal Notice · Contact',
       },
       auth: {

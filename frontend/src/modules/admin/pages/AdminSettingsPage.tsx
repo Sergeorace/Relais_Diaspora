@@ -50,7 +50,7 @@ export function AdminSettingsPage() {
       retention_months: 12,
       commission_percent: 5,
       receipt_signer_name: 'Amélé Rolande GOLI',
-      receipt_signer_title: 'Direction · Relais Diaspora',
+      receipt_signer_title: 'Direction · diaspo',
     },
   });
 
@@ -72,7 +72,7 @@ export function AdminSettingsPage() {
         retention_months: settings.retention_months,
         commission_percent: settings.commission_percent,
         receipt_signer_name: settings.receipt_signer_name ?? 'Amélé Rolande GOLI',
-        receipt_signer_title: settings.receipt_signer_title ?? 'Direction · Relais Diaspora',
+        receipt_signer_title: settings.receipt_signer_title ?? 'Direction · diaspo',
       });
       setSignatureUrl(settings.receipt_signature_data_url ?? null);
     }

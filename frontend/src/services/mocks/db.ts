@@ -665,7 +665,7 @@ function createInitialDb(): MockDbState {
       retention_months: 12,
       commission_percent: 5,
       receipt_signer_name: 'Amélé Rolande GOLI',
-      receipt_signer_title: 'Direction · Relais Diaspora',
+      receipt_signer_title: 'Direction · diaspo',
       receipt_signature_data_url: null,
     },
     notifications: [

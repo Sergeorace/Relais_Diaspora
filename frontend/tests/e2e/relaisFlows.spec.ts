@@ -25,7 +25,7 @@ test.describe('Relais Diaspora — Vérification complète inter-pages', () => {
     await page.getByRole('button', { name: /Notifications/i }).click();
     await expect(page.getByRole('button', { name: /Tester une notification/i })).toBeVisible();
     await page.getByRole('button', { name: /Tester une notification/i }).click();
-    await expect(page.getByText(/Alerte Relais Diaspora/i).first()).toBeVisible();
+    await expect(page.getByText(/Alerte diaspo/i).first()).toBeVisible();
     await page.getByRole('button', { name: /Tout marquer lu/i }).click();
     await expect(page.getByRole('button', { name: /Tout marquer lu/i })).toHaveCount(0);
 
@@ -42,7 +42,7 @@ test.describe('Relais Diaspora — Vérification complète inter-pages', () => {
     await expect(page).toHaveURL(/\/notifications/);
     await expect(page.getByRole('heading', { name: /^Notifications$/i })).toBeVisible();
     await page.getByRole('button', { name: /Tester une notification/i }).click();
-    await expect(page.getByText(/Alerte Relais Diaspora/i).first()).toBeVisible();
+    await expect(page.getByText(/Alerte diaspo/i).first()).toBeVisible();
     await page.getByRole('button', { name: /Non lues/i }).click();
     await page.getByRole('button', { name: /Tout marquer lu/i }).click();
     await expect(page.getByText(/aucune notification non lue/i)).toBeVisible();

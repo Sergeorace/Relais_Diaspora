@@ -69,7 +69,7 @@ export async function writeOfflineMeta(key: string, value: unknown): Promise<voi
 
 const DEFAULT_BRANDING: ReceiptBranding = {
   receipt_signer_name: 'Amélé Rolande GOLI',
-  receipt_signer_title: 'Direction · Relais Diaspora',
+  receipt_signer_title: 'Direction · diaspo',
   receipt_signature_data_url: null,
 };
 

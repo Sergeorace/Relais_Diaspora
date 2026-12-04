@@ -26,7 +26,7 @@ describe('NotificationsPopover live interactions', () => {
 
     fireEvent.click(screen.getByRole('button', { name: /Tester une notification/i }));
     await waitFor(() => {
-      expect(screen.getByText(/Alerte Relais Diaspora/i)).toBeInTheDocument();
+      expect(screen.getByText(/Alerte diaspo/i)).toBeInTheDocument();
     });
 
     fireEvent.click(screen.getByRole('button', { name: /Tout marquer lu/i }));

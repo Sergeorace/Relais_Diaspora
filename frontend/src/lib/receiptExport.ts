@@ -2,11 +2,11 @@ import type { LedgerEntryItem, PaymentItem, ReceiptBranding } from '../types/dom
 
 const DEFAULT_BRANDING: ReceiptBranding = {
   receipt_signer_name: 'Amélé Rolande GOLI',
-  receipt_signer_title: 'Direction · Relais Diaspora',
+  receipt_signer_title: 'Direction · diaspo',
   receipt_signature_data_url: null,
 };
 
-// Relais Diaspora site palette in PDF RGB [0..1]
+// diaspo site palette in PDF RGB [0..1]
 const COLOR_BLACK = '0.043 0.043 0.043'; // #0B0B0B
 const COLOR_ORANGE = '0.976 0.306 0.024'; // #F94E06
 const COLOR_MINT_BG = '0.957 0.984 0.961'; // #F4FBF5 soft mint-ivory page canvas
@@ -267,10 +267,9 @@ function pdfWaveChrome(ops: number[], subtitle: string): void {
       '189 655 85 663 0 687 c\nf\n'
   );
 
-  // Official diaspo squircle logo & title in dark wave
-  pdfDiaspoLogo(ops, 52, 766, 44, { borderRgb: COLOR_MINT_LIGHT });
-  pdfText(ops, 108, 794, 18, 'RELAIS DIASPORA', { bold: true, rgb: '1 1 1' });
-  pdfText(ops, 108, 777, 8.5, subtitle.toUpperCase(), { rgb: COLOR_MINT_LIGHT });
+  // Official diaspo emblem & subtitle in dark wave
+  pdfDiaspoLogo(ops, 52, 766, 44);
+  pdfText(ops, 108, 783, 11, subtitle.toUpperCase(), { bold: true, rgb: COLOR_MINT_LIGHT });
 
   // Bottom orange accent wave ribbon above bottom dark wave
   pushAscii(
@@ -495,8 +494,7 @@ export function buildReceiptPdfBytes(
   pushAscii(ops, `${COLOR_BLACK} rg\n700 0 m\n${W} 0 l\n${W} 86 l\n790 44 745 20 700 0 c\nf\n`);
 
   // Official diaspo emblem (no black box) inside top-left wave + Receipt Title at top-right
-  pdfDiaspoLogo(ops, 20, 378, 38);
-  pdfText(ops, 66, 394, 10, 'RELAIS DIASPORA', { bold: true, rgb: '1 1 1' });
+  pdfDiaspoLogo(ops, 20, 376, 42);
 
   pdfText(ops, 470, 358, 25, 'REÇU DE PAIEMENT', { bold: true, rgb: COLOR_BLACK });
   pdfLine(ops, 470, 348, 786, 348, COLOR_BLACK, 1.4);
@@ -549,7 +547,7 @@ export function buildReceiptPdfBytes(
     94,
     164,
     9.5,
-    `Paiement séquestre Relais Diaspora · ${truncateText(payment.exchange_rate_note, 40)} · Loi n° 2019-014 (Sans PII)`,
+    `Paiement séquestre diaspo · ${truncateText(payment.exchange_rate_note, 40)} · Loi n° 2019-014 (Sans PII)`,
     { rgb: COLOR_TEXT_MUTED }
   );
   pdfLine(ops, 90, 159, 786, 159, COLOR_TEXT_MUTED, 0.75);
@@ -705,7 +703,7 @@ export function buildPersonalDataPdfBytes(data: Record<string, unknown>): Uint8A
     lineWidth: 0.8,
   });
 
-  pdfText(ops, 46, 26, 7.5, `Export généré le ${exportedAt} — Relais Diaspora`, {
+  pdfText(ops, 46, 26, 7.5, `Export généré le ${exportedAt} — diaspo`, {
     rgb: COLOR_MINT_LIGHT,
   });
   pdfText(ops, 446, 26, 7.5, 'Loi n° 2019-014 · Page 1/1', {
@@ -886,7 +884,7 @@ export function buildReceiptXlsxBytes(
   exportedAtIso: string = new Date().toISOString()
 ): Uint8Array {
   return buildTabularXlsxBytes('Recu', [
-    ['Plateforme', 'Relais Diaspora'],
+    ['Plateforme', 'diaspo'],
     ['Référence reçu', `RD-${payment.mission_reference.replace('#', '')}-${payment.id}`],
     ['Référence mission', payment.mission_reference],
     ['Mission', payment.mission_title],
