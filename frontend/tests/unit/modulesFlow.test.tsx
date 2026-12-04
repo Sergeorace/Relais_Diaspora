@@ -60,5 +60,14 @@ describe('Core UI modules against MSW', () => {
 
     expect(await screen.findByText('Course · Marché')).toBeInTheDocument();
     expect(screen.getAllByText(/655,96 FCFA/i).length).toBeGreaterThan(0);
+
+    const searchInput = screen.getByRole('searchbox');
+    fireEvent.change(searchInput, { target: { value: 'inexistant_xyz' } });
+    expect(screen.queryByText('Course · Marché')).not.toBeInTheDocument();
+    expect(screen.getByText(/Aucun élément trouvé|No items found/i)).toBeInTheDocument();
+
+    const clearBtn = screen.getByRole('button', { name: /Effacer la recherche|Clear search/i });
+    fireEvent.click(clearBtn);
+    expect(screen.getByText('Course · Marché')).toBeInTheDocument();
   });
 });

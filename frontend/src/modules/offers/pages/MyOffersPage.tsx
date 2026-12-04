@@ -6,17 +6,29 @@ import { AppShell } from '../../../components/layout/AppShell';
 import { Card } from '../../../components/ui/Card';
 import { Badge } from '../../../components/ui/Badge';
 import { Button } from '../../../components/ui/Button';
-import { formatCurrency } from '../../../lib/format';
+import { formatCurrency, matchesSearch } from '../../../lib/format';
 import { useAppStore } from '../../../lib/store';
 import { useOffersList } from '../api/useOffersQueries';
 
 export function MyOffersPage() {
   const { t } = useTranslation();
   const currency = useAppStore((s) => s.currency);
+  const searchQuery = useAppStore((s) => s.searchQuery);
   const { data: offers = [] } = useOffersList();
   const [filter, setFilter] = useState<'all' | 'pending' | 'accepted'>('all');
 
-  const filtered = offers.filter((o) => filter === 'all' || o.status === filter);
+  const filtered = offers.filter(
+    (o) =>
+      (filter === 'all' || o.status === filter) &&
+      matchesSearch(
+        searchQuery,
+        o.request_title,
+        o.public_zone,
+        o.proposal_note,
+        o.status,
+        o.amount_xof
+      )
+  );
   const pendingCount = offers.filter((o) => o.status === 'pending').length;
   const acceptedCount = offers.filter((o) => o.status === 'accepted').length;
 
@@ -55,44 +67,48 @@ export function MyOffersPage() {
           </Button>
         </div>
 
-        <div className="grid gap-4 md:grid-cols-2">
-          {filtered.map((offer) => (
-            <Card key={offer.id} className="space-y-3">
-              <div className="flex items-center justify-between gap-2">
-                <h2 className="font-bold">{offer.request_title}</h2>
-                <Badge
-                  tone={
-                    offer.status === 'accepted'
-                      ? 'dark'
-                      : offer.status === 'rejected'
-                        ? 'neutral'
-                        : 'accent'
-                  }
-                >
-                  {offer.status}
-                </Badge>
-              </div>
-              <p className="text-xs text-neutral-600 dark:text-neutral-300 flex items-center gap-3">
-                <span className="inline-flex items-center gap-1">
-                  <MapPin className="h-3.5 w-3.5 text-[#f94e06]" />
-                  {offer.public_zone}
-                </span>
-                <span className="inline-flex items-center gap-1">
-                  <Clock className="h-3.5 w-3.5 text-[#f94e06]" />
-                  {offer.estimated_delay_hours} h
-                </span>
-              </p>
-              <p className="text-base font-extrabold text-[#f94e06]">
-                {formatCurrency(offer.amount_xof, currency)}
-              </p>
-              <Link to={`/offers/${offer.request_id}`}>
-                <Button size="sm" variant={offer.status === 'accepted' ? 'primary' : 'outline'}>
-                  {offer.status === 'accepted' ? t('offers.seeMission') : t('offers.modifyOffer')}
-                </Button>
-              </Link>
-            </Card>
-          ))}
-        </div>
+        {filtered.length === 0 ? (
+          <Card className="text-center text-sm text-neutral-600">{t('common.noResults')}</Card>
+        ) : (
+          <div className="grid gap-4 md:grid-cols-2">
+            {filtered.map((offer) => (
+              <Card key={offer.id} className="space-y-3">
+                <div className="flex items-center justify-between gap-2">
+                  <h2 className="font-bold">{offer.request_title}</h2>
+                  <Badge
+                    tone={
+                      offer.status === 'accepted'
+                        ? 'dark'
+                        : offer.status === 'rejected'
+                          ? 'neutral'
+                          : 'accent'
+                    }
+                  >
+                    {offer.status}
+                  </Badge>
+                </div>
+                <p className="text-xs text-neutral-600 dark:text-neutral-300 flex items-center gap-3">
+                  <span className="inline-flex items-center gap-1">
+                    <MapPin className="h-3.5 w-3.5 text-[#f94e06]" />
+                    {offer.public_zone}
+                  </span>
+                  <span className="inline-flex items-center gap-1">
+                    <Clock className="h-3.5 w-3.5 text-[#f94e06]" />
+                    {offer.estimated_delay_hours} h
+                  </span>
+                </p>
+                <p className="text-base font-extrabold text-[#f94e06]">
+                  {formatCurrency(offer.amount_xof, currency)}
+                </p>
+                <Link to={`/offers/${offer.request_id}`}>
+                  <Button size="sm" variant={offer.status === 'accepted' ? 'primary' : 'outline'}>
+                    {offer.status === 'accepted' ? t('offers.seeMission') : t('offers.modifyOffer')}
+                  </Button>
+                </Link>
+              </Card>
+            ))}
+          </div>
+        )}
       </div>
     </AppShell>
   );

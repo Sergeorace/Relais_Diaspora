@@ -63,3 +63,25 @@ export function formatShortDate(iso: string, locale = 'fr-FR'): string {
     minute: '2-digit',
   }).format(d);
 }
+
+/**
+ * Normalise une chaîne pour une recherche insensible aux accents et à la casse.
+ */
+export function normalizeSearchText(value: unknown): string {
+  if (value === null || value === undefined) return '';
+  return String(value)
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .trim();
+}
+
+/**
+ * Vérifie si tous les mots saisis apparaissent dans au moins un des champs fournis.
+ */
+export function matchesSearch(query: string, ...fields: Array<unknown>): boolean {
+  const terms = normalizeSearchText(query).split(/\s+/).filter(Boolean);
+  if (terms.length === 0) return true;
+  const haystack = fields.map(normalizeSearchText).join(' ');
+  return terms.every((term) => haystack.includes(term));
+}

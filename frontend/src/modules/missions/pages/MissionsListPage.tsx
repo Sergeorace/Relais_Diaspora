@@ -7,22 +7,28 @@ import { Card } from '../../../components/ui/Card';
 import { Badge } from '../../../components/ui/Badge';
 import { Button } from '../../../components/ui/Button';
 import { CardSkeleton } from '../../../components/ui/Skeleton';
-import { formatCurrency } from '../../../lib/format';
+import { formatCurrency, matchesSearch } from '../../../lib/format';
 import { useAppStore } from '../../../lib/store';
 import { useMissions } from '../api/useMissionsQueries';
 
 export function MissionsListPage() {
   const { t } = useTranslation();
   const currency = useAppStore((s) => s.currency);
-  const searchQuery = useAppStore((s) => s.searchQuery).toLowerCase();
+  const searchQuery = useAppStore((s) => s.searchQuery);
   const { data: missions, isLoading } = useMissions();
 
-  const filtered = (missions ?? []).filter(
-    (m) =>
-      !searchQuery ||
-      m.reference.toLowerCase().includes(searchQuery) ||
-      m.request.title.toLowerCase().includes(searchQuery) ||
-      m.current_zone.toLowerCase().includes(searchQuery)
+  const filtered = (missions ?? []).filter((m) =>
+    matchesSearch(
+      searchQuery,
+      m.reference,
+      m.request.title,
+      m.request.type,
+      m.request.public_zone,
+      m.current_zone,
+      m.intervenant.pseudonym,
+      m.client.pseudonym,
+      m.status
+    )
   );
 
   return (

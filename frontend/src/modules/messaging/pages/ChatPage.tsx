@@ -7,7 +7,7 @@ import { Card } from '../../../components/ui/Card';
 import { Button } from '../../../components/ui/Button';
 import { ContactGuardNotice } from '../../../components/shared/ContactGuardNotice';
 import { compressAndStripExif } from '../../../lib/imageCompression';
-import { formatShortDate } from '../../../lib/format';
+import { formatShortDate, matchesSearch } from '../../../lib/format';
 import { useAppStore } from '../../../lib/store';
 import { useOfflineQueue } from '../../../hooks/useOfflineQueue';
 import { useMissions } from '../../missions';
@@ -18,6 +18,7 @@ export function ChatPage() {
   const { t } = useTranslation();
   const navigate = useNavigate();
   const user = useAppStore((s) => s.currentUser);
+  const searchQuery = useAppStore((s) => s.searchQuery);
   const showToast = useAppStore((s) => s.showToast);
   const { online, queueAction } = useOfflineQueue();
 
@@ -77,6 +78,22 @@ export function ChatPage() {
     }
   };
 
+  const filteredMissions = (missions ?? []).filter((m) =>
+    matchesSearch(
+      searchQuery,
+      m.reference,
+      m.request.title,
+      m.intervenant.pseudonym,
+      m.client.pseudonym
+    )
+  );
+  const visibleMissions = filteredMissions.length > 0 ? filteredMissions : (missions ?? []);
+  const filteredMessages = searchQuery
+    ? messages.filter((msg) =>
+        matchesSearch(searchQuery, msg.body_filtered, msg.sender.pseudonym, msg.moderation_reason)
+      )
+    : messages;
+
   const peerName = activeMission
     ? user?.role === 'intervenant'
       ? activeMission.client.pseudonym
@@ -89,7 +106,7 @@ export function ChatPage() {
         {/* Mission selector tabs */}
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex flex-wrap gap-2">
-            {(missions ?? []).map((m) => (
+            {visibleMissions.map((m) => (
               <Button
                 key={m.id}
                 size="sm"
@@ -127,56 +144,60 @@ export function ChatPage() {
           </div>
 
           <div className="flex-1 space-y-3 overflow-y-auto pr-1">
-            {messages.map((msg) => {
-              const isMine = msg.sender.id === user?.id;
-              const moderated = msg.moderation_action !== 'allowed';
-              return (
-                <div
-                  key={msg.id}
-                  className={`flex flex-col ${isMine ? 'items-end' : 'items-start'}`}
-                >
+            {filteredMessages.length === 0 ? (
+              <p className="py-6 text-center text-sm text-neutral-500">{t('common.noResults')}</p>
+            ) : (
+              filteredMessages.map((msg) => {
+                const isMine = msg.sender.id === user?.id;
+                const moderated = msg.moderation_action !== 'allowed';
+                return (
                   <div
-                    className={`max-w-[82%] rounded-2xl px-3.5 py-2.5 text-sm ${
-                      moderated
-                        ? 'border border-amber-500/50 bg-amber-50 text-amber-950 dark:bg-amber-950/40 dark:text-amber-100'
-                        : isMine
-                          ? 'bg-[#0b0b0b] text-white dark:bg-[#f94e06]'
-                          : 'bg-[#cce5cf]/60 text-[#0b0b0b] dark:bg-white/10 dark:text-white'
-                    }`}
+                    key={msg.id}
+                    className={`flex flex-col ${isMine ? 'items-end' : 'items-start'}`}
                   >
-                    <p className="mb-0.5 text-[11px] font-bold opacity-75">
-                      {msg.sender.pseudonym}
-                    </p>
-                    <p className="whitespace-pre-wrap break-words">{msg.body_filtered}</p>
-
-                    {moderated && (
-                      <p className="mt-1.5 flex items-center gap-1 text-[11px] font-semibold text-amber-800 dark:text-amber-300">
-                        <ShieldAlert className="h-3.5 w-3.5 shrink-0" />
-                        <span>{msg.moderation_reason ?? t('messaging.blockedReason')}</span>
+                    <div
+                      className={`max-w-[82%] rounded-2xl px-3.5 py-2.5 text-sm ${
+                        moderated
+                          ? 'border border-amber-500/50 bg-amber-50 text-amber-950 dark:bg-amber-950/40 dark:text-amber-100'
+                          : isMine
+                            ? 'bg-[#0b0b0b] text-white dark:bg-[#f94e06]'
+                            : 'bg-[#cce5cf]/60 text-[#0b0b0b] dark:bg-white/10 dark:text-white'
+                      }`}
+                    >
+                      <p className="mb-0.5 text-[11px] font-bold opacity-75">
+                        {msg.sender.pseudonym}
                       </p>
-                    )}
+                      <p className="whitespace-pre-wrap break-words">{msg.body_filtered}</p>
 
-                    {msg.attachment_url && (
-                      <img
-                        src={msg.attachment_url}
-                        alt={msg.sender.pseudonym}
-                        className="mt-2 max-h-40 rounded-lg object-cover"
-                      />
-                    )}
+                      {moderated && (
+                        <p className="mt-1.5 flex items-center gap-1 text-[11px] font-semibold text-amber-800 dark:text-amber-300">
+                          <ShieldAlert className="h-3.5 w-3.5 shrink-0" />
+                          <span>{msg.moderation_reason ?? t('messaging.blockedReason')}</span>
+                        </p>
+                      )}
+
+                      {msg.attachment_url && (
+                        <img
+                          src={msg.attachment_url}
+                          alt={msg.sender.pseudonym}
+                          className="mt-2 max-h-40 rounded-lg object-cover"
+                        />
+                      )}
+                    </div>
+
+                    <span className="mt-1 inline-flex items-center gap-1 text-[10px] text-neutral-500">
+                      {formatShortDate(msg.created_at)}
+                      {isMine &&
+                        (msg.status === 'read' ? (
+                          <CheckCheck className="h-3 w-3 text-[#f94e06]" />
+                        ) : (
+                          <Check className="h-3 w-3" />
+                        ))}
+                    </span>
                   </div>
-
-                  <span className="mt-1 inline-flex items-center gap-1 text-[10px] text-neutral-500">
-                    {formatShortDate(msg.created_at)}
-                    {isMine &&
-                      (msg.status === 'read' ? (
-                        <CheckCheck className="h-3 w-3 text-[#f94e06]" />
-                      ) : (
-                        <Check className="h-3 w-3" />
-                      ))}
-                  </span>
-                </div>
-              );
-            })}
+                );
+              })
+            )}
 
             {queuedLocal.map((qText, i) => (
               <div key={i} className="flex flex-col items-end opacity-75">

@@ -11,7 +11,7 @@ import { Input } from '../../../components/ui/Input';
 import { Modal } from '../../../components/ui/Modal';
 import { ZoneMap } from '../../../components/shared/ZoneMap';
 import { ContactGuardNotice } from '../../../components/shared/ContactGuardNotice';
-import { formatCurrency } from '../../../lib/format';
+import { formatCurrency, matchesSearch } from '../../../lib/format';
 import { inspectMessageLocally } from '../../../lib/contactFilter';
 import { useAppStore } from '../../../lib/store';
 import { useRequests } from '../../requests';
@@ -22,6 +22,7 @@ import type { ServiceRequestItem } from '../../../types/domain';
 export function ProviderMissionsPage() {
   const { t } = useTranslation();
   const currency = useAppStore((s) => s.currency);
+  const searchQuery = useAppStore((s) => s.searchQuery);
   const showToast = useAppStore((s) => s.showToast);
   const { data: requests } = useRequests('available');
   const submitOffer = useSubmitOfferMutation();
@@ -62,7 +63,11 @@ export function ProviderMissionsPage() {
     }
   };
 
-  const pins = (requests ?? []).map((r) => ({
+  const filteredRequests = (requests ?? []).filter((r) =>
+    matchesSearch(searchQuery, r.reference, r.title, r.description, r.public_zone, r.type)
+  );
+
+  const pins = filteredRequests.map((r) => ({
     id: r.id,
     label: r.public_zone,
     amountLabel: formatCurrency(r.budget_max_xof, currency),
@@ -84,29 +89,35 @@ export function ProviderMissionsPage() {
           }}
         />
 
-        <div className="grid gap-4 md:grid-cols-2">
-          {(requests ?? []).map((req) => (
-            <Card key={req.id} className="flex flex-col justify-between gap-3">
-              <div className="space-y-2">
-                <div className="flex items-center justify-between gap-2">
-                  <Badge tone="accent">{req.type}</Badge>
-                  <span className="text-sm font-extrabold text-[#f94e06]">
-                    {formatCurrency(req.budget_max_xof, currency)}
-                  </span>
+        {filteredRequests.length === 0 ? (
+          <Card className="text-center text-sm text-neutral-600">{t('common.noResults')}</Card>
+        ) : (
+          <div className="grid gap-4 md:grid-cols-2">
+            {filteredRequests.map((req) => (
+              <Card key={req.id} className="flex flex-col justify-between gap-3">
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <Badge tone="accent">{req.type}</Badge>
+                    <span className="text-sm font-extrabold text-[#f94e06]">
+                      {formatCurrency(req.budget_max_xof, currency)}
+                    </span>
+                  </div>
+                  <h2 className="font-bold">{req.title}</h2>
+                  <p className="text-xs text-neutral-600 dark:text-neutral-300">
+                    {req.description}
+                  </p>
+                  <p className="inline-flex items-center gap-1 text-xs font-medium">
+                    <MapPin className="h-3.5 w-3.5 text-[#f94e06]" />
+                    {req.public_zone}
+                  </p>
                 </div>
-                <h2 className="font-bold">{req.title}</h2>
-                <p className="text-xs text-neutral-600 dark:text-neutral-300">{req.description}</p>
-                <p className="inline-flex items-center gap-1 text-xs font-medium">
-                  <MapPin className="h-3.5 w-3.5 text-[#f94e06]" />
-                  {req.public_zone}
-                </p>
-              </div>
-              <Button size="sm" onClick={() => openModalFor(req)}>
-                {t('offers.makeOffer')}
-              </Button>
-            </Card>
-          ))}
-        </div>
+                <Button size="sm" onClick={() => openModalFor(req)}>
+                  {t('offers.makeOffer')}
+                </Button>
+              </Card>
+            ))}
+          </div>
+        )}
       </div>
 
       <Modal

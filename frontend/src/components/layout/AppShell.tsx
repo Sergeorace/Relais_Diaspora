@@ -1,5 +1,5 @@
 import React from 'react';
-import { Link, NavLink, useNavigate } from 'react-router-dom';
+import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom';
 import {
   LayoutDashboard,
   ClipboardList,
@@ -16,6 +16,7 @@ import {
   Settings,
   Users,
   Search,
+  X,
   Moon,
   Sun,
   Globe,
@@ -82,6 +83,7 @@ const NAV_BY_ROLE: Record<UserRole, NavEntry[]> = {
 export function AppShell({ children }: { children: React.ReactNode }) {
   const { t } = useTranslation();
   const navigate = useNavigate();
+  const location = useLocation();
   const user = useAppStore((s) => s.currentUser);
   const theme = useAppStore((s) => s.theme);
   const toggleTheme = useAppStore((s) => s.toggleTheme);
@@ -101,6 +103,41 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const role: UserRole = user?.role ?? 'client';
   const navItems = NAV_BY_ROLE[role];
   const mobileItems = navItems.slice(0, 5);
+
+  const searchPlaceholder = (() => {
+    const p = location.pathname;
+    if (p.startsWith('/notifications')) return t('extra.searchNotifications');
+    if (p.startsWith('/payments')) return t('extra.searchPayments');
+    if (p.startsWith('/offers') || p.startsWith('/provider/offers')) return t('extra.searchOffers');
+    if (p.startsWith('/messages')) return t('extra.searchMessages');
+    if (p.startsWith('/moderation/disputes')) return t('extra.searchDisputes');
+    if (p.startsWith('/moderation')) return t('extra.searchAlerts');
+    if (p.startsWith('/admin/users')) return t('extra.searchUsers');
+    if (p.startsWith('/admin/providers')) return t('extra.searchProviders');
+    if (p.startsWith('/admin/ledger')) return t('extra.searchLedger');
+    return t('common.searchMission');
+  })();
+
+  const handleSearchSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    const p = location.pathname;
+    const isDetailOrSettings =
+      p === '/profile' ||
+      p === '/settings' ||
+      p === '/admin/settings' ||
+      p === '/requests/new' ||
+      /^\/requests\/\d+/.test(p) ||
+      /^\/missions\/\d+/.test(p) ||
+      p.startsWith('/call/');
+    if (!isDetailOrSettings) return;
+    if (role === 'admin') {
+      navigate('/admin/users');
+    } else if (role === 'responsable') {
+      navigate('/moderation');
+    } else {
+      navigate('/missions');
+    }
+  };
 
   return (
     <div className="flex min-h-screen bg-[#cce5cf] text-[#0b0b0b] lg:h-screen lg:overflow-hidden dark:bg-[#0c120e] dark:text-neutral-100">
@@ -182,17 +219,27 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             </Link>
           </div>
 
-          <div className="relative max-w-md flex-1">
+          <form onSubmit={handleSearchSubmit} className="relative max-w-md flex-1">
             <Search className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-neutral-500" />
             <input
               type="search"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder={t('common.searchMission')}
-              aria-label={t('common.searchMission')}
-              className="w-full rounded-full border border-black/10 bg-white py-2 pr-4 pl-10 text-sm text-[#0b0b0b] placeholder:text-neutral-500 dark:border-white/15 dark:bg-[#151e18] dark:text-white"
+              placeholder={searchPlaceholder}
+              aria-label={searchPlaceholder}
+              className="w-full rounded-full border border-black/10 bg-white py-2 pr-9 pl-10 text-sm text-[#0b0b0b] placeholder:text-neutral-500 [&::-webkit-search-cancel-button]:hidden dark:border-white/15 dark:bg-[#151e18] dark:text-white"
             />
-          </div>
+            {searchQuery && (
+              <button
+                type="button"
+                onClick={() => setSearchQuery('')}
+                aria-label={t('extra.clearSearch')}
+                className="absolute top-1/2 right-2.5 -translate-y-1/2 rounded-full p-1 text-neutral-500 hover:bg-black/5 hover:text-[#0b0b0b] dark:hover:bg-white/10 dark:hover:text-white cursor-pointer"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            )}
+          </form>
 
           <div className="flex items-center gap-2">
             <button

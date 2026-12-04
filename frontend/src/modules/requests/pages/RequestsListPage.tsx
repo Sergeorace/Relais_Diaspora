@@ -7,21 +7,18 @@ import { Card } from '../../../components/ui/Card';
 import { Badge } from '../../../components/ui/Badge';
 import { Button } from '../../../components/ui/Button';
 import { CardSkeleton } from '../../../components/ui/Skeleton';
-import { formatCurrency } from '../../../lib/format';
+import { formatCurrency, matchesSearch } from '../../../lib/format';
 import { useAppStore } from '../../../lib/store';
 import { useRequests } from '../api/useRequestsQueries';
 
 export function RequestsListPage() {
   const { t } = useTranslation();
   const currency = useAppStore((s) => s.currency);
-  const searchQuery = useAppStore((s) => s.searchQuery).toLowerCase();
+  const searchQuery = useAppStore((s) => s.searchQuery);
   const { data: requests, isLoading, isError, refetch } = useRequests('all');
 
-  const filtered = (requests ?? []).filter(
-    (r) =>
-      !searchQuery ||
-      r.title.toLowerCase().includes(searchQuery) ||
-      r.public_zone.toLowerCase().includes(searchQuery)
+  const filtered = (requests ?? []).filter((r) =>
+    matchesSearch(searchQuery, r.reference, r.title, r.description, r.public_zone, r.type, r.status)
   );
 
   return (

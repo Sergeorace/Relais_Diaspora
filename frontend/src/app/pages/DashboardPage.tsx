@@ -7,7 +7,7 @@ import { Card } from '../../components/ui/Card';
 import { Badge } from '../../components/ui/Badge';
 import { Button } from '../../components/ui/Button';
 import { ZoneMap } from '../../components/shared/ZoneMap';
-import { formatCurrency } from '../../lib/format';
+import { formatCurrency, matchesSearch } from '../../lib/format';
 import { useAppStore } from '../../lib/store';
 import { useRequests } from '../../modules/requests';
 import { useMissions } from '../../modules/missions';
@@ -17,6 +17,7 @@ export function DashboardPage() {
   const { t } = useTranslation();
   const user = useAppStore((s) => s.currentUser);
   const currency = useAppStore((s) => s.currency);
+  const searchQuery = useAppStore((s) => s.searchQuery);
 
   const { data: requests = [] } = useRequests('all');
   const { data: missions = [] } = useMissions();
@@ -28,7 +29,29 @@ export function DashboardPage() {
     .reduce((acc, p) => acc + p.amount_xof, 0);
   const pendingOffersCount = requests.reduce((acc, r) => acc + r.offers_count, 0);
   const closedCount = missions.filter((m) => m.status === 'confirmed').length;
-  const activeMission = missions.find((m) => m.status !== 'confirmed') ?? missions[0];
+  const filteredMissions = missions.filter((m) =>
+    matchesSearch(
+      searchQuery,
+      m.reference,
+      m.request.title,
+      m.request.type,
+      m.request.public_zone,
+      m.current_zone,
+      m.intervenant.pseudonym,
+      m.client.pseudonym,
+      m.status
+    )
+  );
+  const filteredPublishedRequests = requests
+    .filter(
+      (r) =>
+        r.status === 'published' &&
+        r.offers_count > 0 &&
+        matchesSearch(searchQuery, r.reference, r.title, r.type, r.public_zone)
+    )
+    .slice(0, 1);
+  const activeMission =
+    filteredMissions.find((m) => m.status !== 'confirmed') ?? filteredMissions[0];
 
   const miniSteps = [
     { key: 'assigned', label: `${t('extra.statusPublished')} · ${t('extra.statusAssigned')}` },
@@ -139,67 +162,74 @@ export function DashboardPage() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-black/5 dark:divide-white/5">
-                {missions.map((m) => (
-                  <tr key={m.id}>
-                    <td className="py-3.5 pr-3 whitespace-nowrap">
-                      <Badge tone="neutral">{typeLabel(m.request.type)}</Badge>
-                    </td>
-                    <td className="py-3.5 pr-3 font-bold">{m.request.title}</td>
-                    <td className="py-3.5 pr-3 text-neutral-600 dark:text-neutral-300 whitespace-nowrap">
-                      {m.intervenant.pseudonym}
-                    </td>
-                    <td className="py-3.5 pr-3 whitespace-nowrap">
-                      <Badge
-                        tone={
-                          m.status === 'confirmed'
-                            ? 'dark'
-                            : m.status === 'proof_submitted' || m.status === 'in_progress'
-                              ? 'accent'
-                              : 'neutral'
-                        }
-                      >
-                        {statusLabel(m.status)}
-                      </Badge>
-                    </td>
-                    <td className="py-3.5 pr-3 font-bold whitespace-nowrap">
-                      {formatCurrency(m.amount_xof, currency)}
-                    </td>
-                    <td className="py-3.5 text-right whitespace-nowrap">
-                      <Link to={`/missions/${m.id}`}>
-                        <Button size="sm" variant="outline">
-                          {m.status === 'confirmed'
-                            ? t('extra.actionReceipt')
-                            : t('extra.actionTrack')}
-                        </Button>
-                      </Link>
+                {filteredMissions.length === 0 && filteredPublishedRequests.length === 0 ? (
+                  <tr>
+                    <td colSpan={6} className="py-6 text-center text-neutral-500">
+                      {t('common.noResults')}
                     </td>
                   </tr>
-                ))}
-                {requests
-                  .filter((r) => r.status === 'published' && r.offers_count > 0)
-                  .slice(0, 1)
-                  .map((r) => (
-                    <tr key={`req-${r.id}`}>
-                      <td className="py-3.5 pr-3 whitespace-nowrap">
-                        <Badge tone="neutral">{typeLabel(r.type)}</Badge>
-                      </td>
-                      <td className="py-3.5 pr-3 font-bold">{r.title}</td>
-                      <td className="py-3.5 pr-3 text-neutral-600 dark:text-neutral-300 whitespace-nowrap">
-                        {t('offers.receivedCount', { count: r.offers_count })}
-                      </td>
-                      <td className="py-3.5 pr-3 whitespace-nowrap">
-                        <Badge tone="accent">{t('extra.statusPublished')}</Badge>
-                      </td>
-                      <td className="py-3.5 pr-3">—</td>
-                      <td className="py-3.5 text-right whitespace-nowrap">
-                        <Link to={`/offers/${r.id}`}>
-                          <Button size="sm" variant="outline">
-                            {t('extra.actionCompare')}
-                          </Button>
-                        </Link>
-                      </td>
-                    </tr>
-                  ))}
+                ) : (
+                  <>
+                    {filteredMissions.map((m) => (
+                      <tr key={m.id}>
+                        <td className="py-3.5 pr-3 whitespace-nowrap">
+                          <Badge tone="neutral">{typeLabel(m.request.type)}</Badge>
+                        </td>
+                        <td className="py-3.5 pr-3 font-bold">{m.request.title}</td>
+                        <td className="py-3.5 pr-3 text-neutral-600 dark:text-neutral-300 whitespace-nowrap">
+                          {m.intervenant.pseudonym}
+                        </td>
+                        <td className="py-3.5 pr-3 whitespace-nowrap">
+                          <Badge
+                            tone={
+                              m.status === 'confirmed'
+                                ? 'dark'
+                                : m.status === 'proof_submitted' || m.status === 'in_progress'
+                                  ? 'accent'
+                                  : 'neutral'
+                            }
+                          >
+                            {statusLabel(m.status)}
+                          </Badge>
+                        </td>
+                        <td className="py-3.5 pr-3 font-bold whitespace-nowrap">
+                          {formatCurrency(m.amount_xof, currency)}
+                        </td>
+                        <td className="py-3.5 text-right whitespace-nowrap">
+                          <Link to={`/missions/${m.id}`}>
+                            <Button size="sm" variant="outline">
+                              {m.status === 'confirmed'
+                                ? t('extra.actionReceipt')
+                                : t('extra.actionTrack')}
+                            </Button>
+                          </Link>
+                        </td>
+                      </tr>
+                    ))}
+                    {filteredPublishedRequests.map((r) => (
+                      <tr key={`req-${r.id}`}>
+                        <td className="py-3.5 pr-3 whitespace-nowrap">
+                          <Badge tone="neutral">{typeLabel(r.type)}</Badge>
+                        </td>
+                        <td className="py-3.5 pr-3 font-bold">{r.title}</td>
+                        <td className="py-3.5 pr-3 text-neutral-600 dark:text-neutral-300 whitespace-nowrap">
+                          {t('offers.receivedCount', { count: r.offers_count })}
+                        </td>
+                        <td className="py-3.5 pr-3 whitespace-nowrap">
+                          <Badge tone="accent">{t('extra.statusPublished')}</Badge>
+                        </td>
+                        <td className="py-3.5 pr-3">—</td>
+                        <td className="py-3.5 text-right whitespace-nowrap">
+                          <Link to={`/offers/${r.id}`}>
+                            <Button size="sm" variant="outline">
+                              {t('extra.actionCompare')}
+                            </Button>
+                          </Link>
+                        </td>
+                      </tr>
+                    ))}
+                  </>
+                )}
               </tbody>
             </table>
           </Card>

@@ -5,7 +5,7 @@ import { AppShell } from '../../../components/layout/AppShell';
 import { Card } from '../../../components/ui/Card';
 import { Badge } from '../../../components/ui/Badge';
 import { Button } from '../../../components/ui/Button';
-import { formatCurrency, formatShortDate } from '../../../lib/format';
+import { formatCurrency, formatShortDate, matchesSearch } from '../../../lib/format';
 import { downloadLedgerExcel } from '../../../lib/receiptExport';
 import { useAppStore } from '../../../lib/store';
 import { useLedgerEntries } from '../api/useAdminQueries';
@@ -13,7 +13,19 @@ import { useLedgerEntries } from '../api/useAdminQueries';
 export function AdminLedgerPage() {
   const { t } = useTranslation();
   const currency = useAppStore((s) => s.currency);
+  const searchQuery = useAppStore((s) => s.searchQuery);
   const { data: entries = [] } = useLedgerEntries();
+  const filteredEntries = entries.filter((e) =>
+    matchesSearch(
+      searchQuery,
+      e.mission_reference,
+      e.from_state,
+      e.to_state,
+      e.event_type,
+      e.external_event_id,
+      e.amount_xof
+    )
+  );
 
   return (
     <AppShell>
@@ -25,7 +37,11 @@ export function AdminLedgerPage() {
               {t('admin.ledgerReadonly')}
             </p>
           </div>
-          <Button size="sm" variant="secondary" onClick={() => downloadLedgerExcel(entries)}>
+          <Button
+            size="sm"
+            variant="secondary"
+            onClick={() => downloadLedgerExcel(filteredEntries)}
+          >
             <Download className="h-4 w-4" />
             {t('admin.exportJournal')}
           </Button>
@@ -43,17 +59,27 @@ export function AdminLedgerPage() {
               </tr>
             </thead>
             <tbody className="divide-y divide-black/5 dark:divide-white/5">
-              {entries.map((e) => (
-                <tr key={e.id}>
-                  <td className="px-4 py-3 font-bold">{e.mission_reference}</td>
-                  <td className="px-4 py-3">
-                    {e.from_state ?? '—'} → <Badge tone="accent">{e.to_state}</Badge>
+              {filteredEntries.length === 0 ? (
+                <tr>
+                  <td colSpan={5} className="px-4 py-6 text-center text-neutral-500">
+                    {t('common.noResults')}
                   </td>
-                  <td className="px-4 py-3 font-mono">{e.event_type}</td>
-                  <td className="px-4 py-3 font-bold">{formatCurrency(e.amount_xof, currency)}</td>
-                  <td className="px-4 py-3 text-neutral-500">{formatShortDate(e.created_at)}</td>
                 </tr>
-              ))}
+              ) : (
+                filteredEntries.map((e) => (
+                  <tr key={e.id}>
+                    <td className="px-4 py-3 font-bold">{e.mission_reference}</td>
+                    <td className="px-4 py-3">
+                      {e.from_state ?? '—'} → <Badge tone="accent">{e.to_state}</Badge>
+                    </td>
+                    <td className="px-4 py-3 font-mono">{e.event_type}</td>
+                    <td className="px-4 py-3 font-bold">
+                      {formatCurrency(e.amount_xof, currency)}
+                    </td>
+                    <td className="px-4 py-3 text-neutral-500">{formatShortDate(e.created_at)}</td>
+                  </tr>
+                ))
+              )}
             </tbody>
           </table>
         </Card>

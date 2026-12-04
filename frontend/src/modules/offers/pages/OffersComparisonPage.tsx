@@ -8,7 +8,7 @@ import { Badge } from '../../../components/ui/Badge';
 import { Button } from '../../../components/ui/Button';
 import { CardSkeleton } from '../../../components/ui/Skeleton';
 import { ContactGuardNotice } from '../../../components/shared/ContactGuardNotice';
-import { formatCurrency } from '../../../lib/format';
+import { formatCurrency, matchesSearch } from '../../../lib/format';
 import { useAppStore } from '../../../lib/store';
 import { useRequestDetail, useRequests } from '../../requests';
 import { useAcceptOfferMutation } from '../api/useOffersQueries';
@@ -19,14 +19,35 @@ export function OffersComparisonPage() {
   const { t } = useTranslation();
   const navigate = useNavigate();
   const currency = useAppStore((s) => s.currency);
+  const searchQuery = useAppStore((s) => s.searchQuery);
   const showToast = useAppStore((s) => s.showToast);
 
   const { data: requests } = useRequests('all');
-  const fallbackId = requests?.find((r) => (r.offers?.length ?? 0) > 0)?.id ?? requests?.[0]?.id;
-  const activeRequestId = Number.isFinite(requestId) && requestId > 0 ? requestId : fallbackId;
+  const matchingReq =
+    requests?.find(
+      (r) =>
+        (r.offers?.length ?? 0) > 0 &&
+        matchesSearch(searchQuery, r.reference, r.title, r.public_zone)
+    ) ??
+    requests?.find((r) => (r.offers?.length ?? 0) > 0) ??
+    requests?.[0];
+  const activeRequestId = Number.isFinite(requestId) && requestId > 0 ? requestId : matchingReq?.id;
 
   const { data: request, isLoading } = useRequestDetail(activeRequestId);
   const acceptMutation = useAcceptOfferMutation();
+
+  const visibleOffers = (request?.offers ?? []).filter((offer) =>
+    matchesSearch(
+      searchQuery,
+      offer.intervenant.pseudonym,
+      offer.proposal_note,
+      offer.amount_xof,
+      offer.status,
+      request?.title,
+      request?.public_zone,
+      request?.reference
+    )
+  );
 
   const handleAccept = async (offerId: number) => {
     const result = await acceptMutation.mutateAsync(offerId);
@@ -48,7 +69,7 @@ export function OffersComparisonPage() {
           </div>
           {request && (
             <Badge tone="accent">
-              {t('offers.receivedCount', { count: request.offers?.length ?? 0 })}
+              {t('offers.receivedCount', { count: visibleOffers.length })}
             </Badge>
           )}
         </div>
@@ -61,7 +82,7 @@ export function OffersComparisonPage() {
             <CardSkeleton />
             <CardSkeleton />
           </div>
-        ) : !request || !request.offers || request.offers.length === 0 ? (
+        ) : !request || visibleOffers.length === 0 ? (
           <Card className="space-y-3 text-center">
             <p className="text-sm text-neutral-600">{t('common.noResults')}</p>
             <Link to="/requests">
@@ -72,7 +93,7 @@ export function OffersComparisonPage() {
           </Card>
         ) : (
           <div className="grid gap-4 md:grid-cols-3">
-            {request.offers.map((offer) => {
+            {visibleOffers.map((offer) => {
               const p = offer.intervenant;
               return (
                 <Card key={offer.id} className="flex flex-col justify-between gap-4">

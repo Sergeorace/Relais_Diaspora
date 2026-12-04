@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { inspectMessageLocally, sanitizePublicUser } from '../../src/lib/contactFilter';
-import { computeEscrowQuote, formatCurrency } from '../../src/lib/format';
+import { computeEscrowQuote, formatCurrency, matchesSearch } from '../../src/lib/format';
 
 describe('Security & Formatting helpers', () => {
   it('strips leaked PII fields from public user objects', () => {
@@ -49,5 +49,12 @@ describe('Security & Formatting helpers', () => {
 
     expect(formatCurrency(38500, 'XOF')).toContain('38');
     expect(formatCurrency(65596, 'EUR')).toContain('€');
+  });
+
+  it('matches multi-word queries accent-insensitively and case-insensitively', () => {
+    expect(matchesSearch('', 'Course · Marché')).toBe(true);
+    expect(matchesSearch('marche 1042', '#1042', 'Course · Marché', 'Lomé')).toBe(true);
+    expect(matchesSearch('amele goli', 'Amélé Rolande GOLI', 'Direction')).toBe(true);
+    expect(matchesSearch('inexistant', '#1042', 'Course · Marché')).toBe(false);
   });
 });

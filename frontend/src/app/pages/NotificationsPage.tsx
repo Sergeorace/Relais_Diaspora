@@ -6,7 +6,7 @@ import { AppShell } from '../../components/layout/AppShell';
 import { Card } from '../../components/ui/Card';
 import { Button } from '../../components/ui/Button';
 import { Badge } from '../../components/ui/Badge';
-import { formatShortDate } from '../../lib/format';
+import { formatShortDate, matchesSearch } from '../../lib/format';
 import { useAppStore } from '../../lib/store';
 import {
   useMarkAllNotificationsReadMutation,
@@ -27,6 +27,7 @@ export function NotificationsPage() {
   const { t } = useTranslation();
   const navigate = useNavigate();
   const showToast = useAppStore((s) => s.showToast);
+  const searchQuery = useAppStore((s) => s.searchQuery);
 
   const [filter, setFilter] = useState<NotificationFilter>('all');
 
@@ -39,8 +40,12 @@ export function NotificationsPage() {
   const unreadCount = useMemo(() => notifications.filter((n) => !n.read).length, [notifications]);
 
   const filtered = useMemo(
-    () => (filter === 'unread' ? notifications.filter((n) => !n.read) : notifications),
-    [notifications, filter]
+    () =>
+      notifications.filter(
+        (n) =>
+          (filter === 'all' || !n.read) && matchesSearch(searchQuery, n.title, n.body, n.target_url)
+      ),
+    [notifications, filter, searchQuery]
   );
 
   const handleOpenItem = (item: AppNotificationItem) => {

@@ -6,7 +6,7 @@ import { Card } from '../../../components/ui/Card';
 import { Badge } from '../../../components/ui/Badge';
 import { Button } from '../../../components/ui/Button';
 import { CardSkeleton } from '../../../components/ui/Skeleton';
-import { formatCurrency } from '../../../lib/format';
+import { formatCurrency, matchesSearch } from '../../../lib/format';
 import { downloadLedgerExcel } from '../../../lib/receiptExport';
 import { useAppStore } from '../../../lib/store';
 import {
@@ -25,6 +25,7 @@ import {
 export function AdminOverviewPage() {
   const { t } = useTranslation();
   const currency = useAppStore((s) => s.currency);
+  const searchQuery = useAppStore((s) => s.searchQuery);
 
   const { data: overview, isLoading } = useAdminOverview();
   const { data: ledger = [] } = useLedgerEntries();
@@ -49,10 +50,24 @@ export function AdminOverviewPage() {
       ]
     : [];
 
-  const openAlerts = alerts.filter((a) => a.alert_status === 'open').slice(0, 3);
-  const openDispute = disputes.find((d) => d.status === 'open');
+  const openAlerts = alerts
+    .filter(
+      (a) =>
+        a.alert_status === 'open' &&
+        matchesSearch(searchQuery, a.category, a.mission_reference, a.user_pseudonym, a.excerpt)
+    )
+    .slice(0, 3);
+  const openDispute =
+    disputes.find(
+      (d) =>
+        d.status === 'open' &&
+        matchesSearch(searchQuery, d.mission_reference, d.reason, ...d.timeline_notes)
+    ) ?? null;
   const pendingProviders = users.filter(
-    (u) => u.role === 'intervenant' && u.verification_status === 'pending'
+    (u) =>
+      u.role === 'intervenant' &&
+      u.verification_status === 'pending' &&
+      matchesSearch(searchQuery, u.pseudonym, u.role, u.verification_status)
   );
   const maxBar = Math.max(1, ...(overview?.detections_7d ?? [1]));
   const dayLabels = ['L', 'M', 'M', 'J', 'V', 'S', 'D'];
