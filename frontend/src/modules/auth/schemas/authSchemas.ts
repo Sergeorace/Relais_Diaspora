@@ -28,3 +28,16 @@ export const otpSchema = z.object({
 });
 
 export type OtpFormValues = z.infer<typeof otpSchema>;
+
+export const passwordChangeSchema = z
+  .object({
+    current_password: z.string().min(6, '6 caractères minimum.'),
+    new_password: z.string().min(8, '8 caractères minimum.'),
+    confirm_password: z.string().min(8, '8 caractères minimum.'),
+  })
+  .refine((v) => v.new_password === v.confirm_password, {
+    message: 'Les mots de passe ne correspondent pas.',
+    path: ['confirm_password'],
+  });
+
+export type PasswordChangeValues = z.infer<typeof passwordChangeSchema>;

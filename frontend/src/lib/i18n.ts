@@ -89,10 +89,24 @@ const resources = {
         profileTitle: 'Mon profil',
         profileSubtitle: 'Identité publique, vérification KYC et données personnelles.',
         openSettings: 'Ouvrir les paramètres',
+        openProfilePrivacy: 'Confidentialité & Loi n° 2019-014',
         settingsSubtitle: 'Préférences d’affichage, notifications Web Push et sécurité du compte.',
+        publicIdentityHint:
+          'Seul votre pseudonyme et votre note sont visibles par les autres membres. Vos coordonnées personnelles ne sont jamais exposées.',
+        missionsCompletedCount: '{{count}} mission(s) réalisée(s)',
+        anonymizedBadge: 'Compte anonymisé',
         privacyTitle: 'Confidentialité et données personnelles (Loi n° 2019-014)',
         privacyDesc:
           'Téléchargez une copie de vos données ou demandez l’anonymisation de votre compte. Les missions et reçus clôturés restent archivés à des fins légales.',
+        privacyExportTitle: 'Droit à la portabilité (PDF)',
+        privacyExportDesc:
+          'Téléchargez un document PDF regroupant votre profil, vos demandes, missions et paiements.',
+        privacyAnonymizeTitle: 'Droit à l’effacement',
+        privacyAnonymizeDesc:
+          'Anonymise votre identifiant et ferme votre session. Les justificatifs clôturés restent archivés.',
+        passwordRuleHint: 'Minimum 8 caractères.',
+        passwordUnavailableApi:
+          'La modification du mot de passe n’est pas encore activée sur le serveur API.',
         language: 'Langue',
         currency: 'Devise d’affichage',
         theme: 'Thème',
@@ -456,10 +470,23 @@ const resources = {
         profileTitle: 'My profile',
         profileSubtitle: 'Public identity, KYC verification and personal data.',
         openSettings: 'Open settings',
+        openProfilePrivacy: 'Privacy & Law No. 2019-014',
         settingsSubtitle: 'Display preferences, Web Push notifications and account security.',
+        publicIdentityHint:
+          'Only your display pseudonym and rating are visible to other members. Your contact details are never exposed.',
+        missionsCompletedCount: '{{count}} mission(s) completed',
+        anonymizedBadge: 'Anonymized account',
         privacyTitle: 'Privacy & personal data (Law No. 2019-014)',
         privacyDesc:
           'Download a copy of your data or request account anonymization. Closed missions and receipts remain archived for legal compliance.',
+        privacyExportTitle: 'Right to portability (PDF)',
+        privacyExportDesc:
+          'Download a PDF document containing your profile, requests, missions, and payments.',
+        privacyAnonymizeTitle: 'Right to erasure',
+        privacyAnonymizeDesc:
+          'Anonymizes your identifier and closes your session. Closed receipts remain archived.',
+        passwordRuleHint: 'Minimum 8 characters.',
+        passwordUnavailableApi: 'Password updates are not yet enabled on the backend API.',
         language: 'Language',
         currency: 'Display currency',
         theme: 'Theme',

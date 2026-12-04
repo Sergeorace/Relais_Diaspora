@@ -1,5 +1,8 @@
-import React, { useState } from 'react';
-import { Bell, KeyRound } from 'lucide-react';
+import React from 'react';
+import { Link } from 'react-router-dom';
+import { useForm } from 'react-hook-form';
+import { zodResolver } from '@hookform/resolvers/zod';
+import { Bell, KeyRound, ShieldCheck } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { AppShell } from '../../../components/layout/AppShell';
 import { Card } from '../../../components/ui/Card';
@@ -7,7 +10,9 @@ import { Button } from '../../../components/ui/Button';
 import { Input } from '../../../components/ui/Input';
 import { useAppStore } from '../../../lib/store';
 import { usePushNotifications } from '../../../hooks/usePushNotifications';
+import { ApiError } from '../../../services/api';
 import { usePrivacyActions } from '../api/useAuthQueries';
+import { passwordChangeSchema, type PasswordChangeValues } from '../schemas/authSchemas';
 import type { CurrencyCode } from '../../../types/domain';
 
 /**
@@ -26,17 +31,57 @@ export function UserSettingsPage() {
 
   const { pushEnabled, subscribing, subscribe } = usePushNotifications();
   const { changePassword } = usePrivacyActions();
-  const [currentPwd, setCurrentPwd] = useState('');
-  const [newPwd, setNewPwd] = useState('');
+
+  const {
+    register,
+    handleSubmit,
+    reset,
+    formState: { errors },
+  } = useForm<PasswordChangeValues>({
+    resolver: zodResolver(passwordChangeSchema),
+    defaultValues: {
+      current_password: '',
+      new_password: '',
+      confirm_password: '',
+    },
+  });
+
+  const onSubmitPassword = async (values: PasswordChangeValues) => {
+    try {
+      const res = await changePassword.mutateAsync({
+        current_password: values.current_password,
+        new_password: values.new_password,
+      });
+      reset();
+      showToast(res.message, 'success');
+    } catch (err) {
+      const message =
+        err instanceof ApiError && err.status === 404
+          ? t('auth.passwordUnavailableApi')
+          : err instanceof Error
+            ? err.message
+            : t('common.retry');
+      showToast(message, 'error');
+    }
+  };
 
   return (
     <AppShell>
       <div className="space-y-5">
-        <div>
-          <h1 className="text-2xl font-extrabold">{t('nav.settings')}</h1>
-          <p className="mt-1 text-sm text-neutral-600 dark:text-neutral-300">
-            {t('auth.settingsSubtitle')}
-          </p>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h1 className="text-2xl font-extrabold">{t('nav.settings')}</h1>
+            <p className="mt-1 text-sm text-neutral-600 dark:text-neutral-300">
+              {t('auth.settingsSubtitle')}
+            </p>
+          </div>
+          <Link
+            to="/profile"
+            className="inline-flex items-center gap-2 rounded-full border border-black/15 bg-white px-4 py-2 text-xs font-bold text-[#0b0b0b] transition-colors hover:bg-neutral-50 dark:border-white/15 dark:bg-[#151e18] dark:text-white dark:hover:bg-white/10"
+          >
+            <ShieldCheck className="h-4 w-4 text-[#f94e06]" />
+            {t('auth.openProfilePrivacy')}
+          </Link>
         </div>
 
         <div className="grid gap-4 md:grid-cols-2">
@@ -113,41 +158,36 @@ export function UserSettingsPage() {
             <KeyRound className="h-5 w-5 text-[#f94e06]" />
             <h2 className="font-bold">{t('admin.myPasswordTitle')}</h2>
           </div>
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              void changePassword
-                .mutateAsync({ current_password: currentPwd, new_password: newPwd })
-                .then((res) => {
-                  setCurrentPwd('');
-                  setNewPwd('');
-                  showToast(res.message, 'success');
-                })
-                .catch((err: unknown) => {
-                  showToast(err instanceof Error ? err.message : t('common.retry'), 'error');
-                });
-            }}
-            className="grid gap-3 sm:grid-cols-3 sm:items-end"
-          >
-            <Input
-              type="password"
-              label={t('admin.currentPassword')}
-              value={currentPwd}
-              onChange={(e) => setCurrentPwd(e.target.value)}
-              minLength={6}
-              required
-            />
-            <Input
-              type="password"
-              label={t('admin.newPassword')}
-              value={newPwd}
-              onChange={(e) => setNewPwd(e.target.value)}
-              minLength={8}
-              required
-            />
-            <Button type="submit" variant="secondary" loading={changePassword.isPending}>
-              {t('admin.updatePasswordBtn')}
-            </Button>
+          <form onSubmit={handleSubmit(onSubmitPassword)} className="space-y-4">
+            <div className="grid gap-3 md:grid-cols-3">
+              <Input
+                type="password"
+                passwordToggle
+                label={t('admin.currentPassword')}
+                error={errors.current_password?.message}
+                {...register('current_password')}
+              />
+              <Input
+                type="password"
+                passwordToggle
+                label={t('admin.newPassword')}
+                hint={t('auth.passwordRuleHint')}
+                error={errors.new_password?.message}
+                {...register('new_password')}
+              />
+              <Input
+                type="password"
+                passwordToggle
+                label={t('admin.confirmPassword')}
+                error={errors.confirm_password?.message}
+                {...register('confirm_password')}
+              />
+            </div>
+            <div className="flex justify-end">
+              <Button type="submit" variant="secondary" loading={changePassword.isPending}>
+                {t('admin.updatePasswordBtn')}
+              </Button>
+            </div>
           </form>
         </Card>
       </div>

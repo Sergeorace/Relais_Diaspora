@@ -240,6 +240,7 @@ export function AdminSettingsPage() {
             <h3 className="text-sm font-bold">{t('admin.myPasswordTitle')}</h3>
             <Input
               type="password"
+              passwordToggle
               label={t('admin.currentPassword')}
               error={pwdForm.formState.errors.current_password?.message}
               {...pwdForm.register('current_password')}
@@ -247,12 +248,14 @@ export function AdminSettingsPage() {
             <div className="grid gap-3 sm:grid-cols-2">
               <Input
                 type="password"
+                passwordToggle
                 label={t('admin.newPassword')}
                 error={pwdForm.formState.errors.new_password?.message}
                 {...pwdForm.register('new_password')}
               />
               <Input
                 type="password"
+                passwordToggle
                 label={t('admin.confirmPassword')}
                 error={pwdForm.formState.errors.confirm_password?.message}
                 {...pwdForm.register('confirm_password')}

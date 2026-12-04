@@ -1,7 +1,7 @@
 import { http, HttpResponse } from 'msw';
 import { inspectMessageLocally, sanitizePublicUser } from '../../lib/contactFilter';
 import { computeEscrowQuote } from '../../lib/format';
-import { getActiveUser, getMockDb, nextMockId } from './db';
+import { getActiveUser, getMockDb, nextMockId, persistMockDb } from './db';
 import type {
   AppNotificationItem,
   MilestoneItem,
@@ -80,10 +80,12 @@ export const handlers = [
     let account = db.accounts.find((a) => a.email.toLowerCase() === email);
 
     if (!account && body.role) {
-      account = db.accounts.find((a) => a.user.role === body.role);
+      account = db.accounts.find(
+        (a) => a.user.role === body.role && !a.email.startsWith('anonymized_')
+      );
     }
     if (!account) {
-      account = db.accounts[0];
+      account = db.accounts.find((a) => !a.email.startsWith('anonymized_')) ?? db.accounts[0];
     }
 
     db.activeUserId = account.user.id;
@@ -176,6 +178,12 @@ export const handlers = [
       current_password?: string;
       new_password?: string;
     };
+    if (!body.current_password || body.current_password.length < 6) {
+      return HttpResponse.json(
+        { message: 'Le mot de passe actuel est requis (6 caractères minimum).' },
+        { status: 422 }
+      );
+    }
     if (!body.new_password || body.new_password.length < 8) {
       return HttpResponse.json(
         { message: 'Le nouveau mot de passe doit contenir au moins 8 caractères.' },
@@ -205,7 +213,14 @@ export const handlers = [
     const user = requireUser() ?? db.accounts[0]?.user;
     if (!user) return HttpResponse.json({ message: 'Non authentifié' }, { status: 401 });
     user.pseudonym = `Anonyme-${user.id}`;
+    user.verification_status = 'rejected';
+    user.id_document_uploaded = false;
+    const record = db.accounts.find((a) => a.user.id === user.id);
+    if (record) {
+      record.email = `anonymized_${user.id}_${Date.now()}@deleted.local`;
+    }
     db.activeUserId = null;
+    void persistMockDb();
     return HttpResponse.json({ message: 'Compte anonymisé conformément à votre demande.' });
   }),
 

@@ -80,27 +80,44 @@ export function ProfilePage() {
           </div>
         </div>
 
-        <Card className="flex flex-wrap items-center justify-between gap-4">
-          <div className="flex items-center gap-3">
-            <span className="flex h-12 w-12 items-center justify-center rounded-full bg-[#f94e06] text-lg font-black text-white">
-              {(user?.pseudonym ?? 'A')[0]}
-            </span>
-            <div>
-              <p className="text-lg font-bold">{user?.pseudonym ?? 'Akouvi D.'}</p>
-              <p className="text-xs text-neutral-600 dark:text-neutral-400 capitalize">
-                {user?.role ?? 'client'} ·{' '}
-                <span className="inline-flex items-center gap-1 font-semibold">
-                  <Star className="h-3.5 w-3.5 fill-[#f94e06] text-[#f94e06]" />
-                  {user?.rating_average?.toFixed(1) ?? '5.0'}
-                </span>
-              </p>
+        <Card className="space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-4">
+            <div className="flex items-center gap-3">
+              <span className="flex h-12 w-12 items-center justify-center rounded-full bg-[#f94e06] text-lg font-black text-white">
+                {(user?.pseudonym ?? 'A')[0]}
+              </span>
+              <div>
+                <p className="text-lg font-bold">{user?.pseudonym ?? 'Akouvi D.'}</p>
+                <p className="text-xs text-neutral-600 dark:text-neutral-400">
+                  <span className="capitalize">{user?.role ?? 'client'}</span> ·{' '}
+                  <span className="inline-flex items-center gap-1 font-semibold">
+                    <Star className="h-3.5 w-3.5 fill-[#f94e06] text-[#f94e06]" />
+                    {user?.rating_average?.toFixed(1) ?? '5.0'}
+                  </span>{' '}
+                  ·{' '}
+                  {t('auth.missionsCompletedCount', { count: user?.completed_missions_count ?? 0 })}
+                </p>
+              </div>
             </div>
+            <Badge
+              tone={
+                user?.verification_status === 'approved'
+                  ? 'success'
+                  : user?.verification_status === 'rejected'
+                    ? 'danger'
+                    : 'warning'
+              }
+            >
+              {user?.verification_status === 'approved'
+                ? t('extra.verifiedBadge')
+                : user?.verification_status === 'rejected'
+                  ? t('auth.anonymizedBadge')
+                  : t('extra.pendingBadge')}
+            </Badge>
           </div>
-          <Badge tone={user?.verification_status === 'approved' ? 'success' : 'warning'}>
-            {user?.verification_status === 'approved'
-              ? t('extra.verifiedBadge')
-              : t('extra.pendingBadge')}
-          </Badge>
+          <p className="border-t border-black/10 pt-3 text-xs text-neutral-600 dark:border-white/10 dark:text-neutral-400">
+            {t('auth.publicIdentityHint')}
+          </p>
         </Card>
 
         {/* Dedicated bottom card for privacy & personal data (separate from everyday preferences) */}
@@ -115,28 +132,48 @@ export function ProfilePage() {
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-black/10 pt-4 dark:border-white/10">
-            <Button
-              type="button"
-              size="sm"
-              variant="outline"
-              loading={exportData.isPending}
-              onClick={() => void handleExport()}
-            >
-              <Download className="h-4 w-4" />
-              {t('auth.privacyExport')}
-            </Button>
+          <div className="grid gap-3 border-t border-black/10 pt-4 sm:grid-cols-2 dark:border-white/10">
+            <div className="flex flex-col justify-between gap-3 rounded-xl border border-black/10 bg-neutral-50/70 p-3.5 dark:border-white/10 dark:bg-white/5">
+              <div>
+                <p className="text-xs font-bold text-[#0b0b0b] dark:text-white">
+                  {t('auth.privacyExportTitle')}
+                </p>
+                <p className="mt-1 text-xs leading-relaxed text-neutral-600 dark:text-neutral-400">
+                  {t('auth.privacyExportDesc')}
+                </p>
+              </div>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                loading={exportData.isPending}
+                onClick={() => void handleExport()}
+              >
+                <Download className="h-4 w-4" />
+                {t('auth.privacyExport')}
+              </Button>
+            </div>
 
-            <Button
-              type="button"
-              size="sm"
-              variant="outline"
-              className="border-red-300 text-red-700 hover:bg-red-50 dark:border-red-800 dark:text-red-300 dark:hover:bg-red-950/40"
-              onClick={() => setConfirmAnonymize(true)}
-            >
-              <ShieldAlert className="h-4 w-4" />
-              {t('auth.privacyAnonymize')}
-            </Button>
+            <div className="flex flex-col justify-between gap-3 rounded-xl border border-red-200/80 bg-red-50/50 p-3.5 dark:border-red-900/50 dark:bg-red-950/20">
+              <div>
+                <p className="text-xs font-bold text-red-900 dark:text-red-200">
+                  {t('auth.privacyAnonymizeTitle')}
+                </p>
+                <p className="mt-1 text-xs leading-relaxed text-red-800/80 dark:text-red-300/80">
+                  {t('auth.privacyAnonymizeDesc')}
+                </p>
+              </div>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                className="border-red-300 text-red-700 hover:bg-red-50 dark:border-red-800 dark:text-red-300 dark:hover:bg-red-950/40"
+                onClick={() => setConfirmAnonymize(true)}
+              >
+                <ShieldAlert className="h-4 w-4" />
+                {t('auth.privacyAnonymize')}
+              </Button>
+            </div>
           </div>
         </Card>
       </div>
