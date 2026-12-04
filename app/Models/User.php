@@ -63,4 +63,14 @@ class User extends Authenticatable
     {
         return $this->hasMany(Mission::class, 'provider_id');
     }
+
+    public function reviewsGiven(): HasMany
+    {
+        return $this->hasMany(Review::class, 'client_id');
+    }
+
+    public function reviewsReceived(): HasMany
+    {
+        return $this->hasMany(Review::class, 'provider_id');
+    }
 }

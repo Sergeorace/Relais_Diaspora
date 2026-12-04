@@ -7,6 +7,7 @@ use Illuminate\Support\Facades\Route;
 use App\Http\Controllers\Api\AuthController;
 use App\Http\Controllers\Api\UserController;
 use App\Http\Controllers\Api\ServiceRequestController;
+use App\Http\Controllers\Api\ReviewController;
 
 // Routes publiques : inscription et connexion
 Route::post('/register', [AuthController::class, 'register']);
@@ -50,6 +51,10 @@ Route::put('/requests/{id}', [ServiceRequestController::class, 'update'])
     // Consulter une demande précise
 Route::get('/requests/{id}', [ServiceRequestController::class, 'show'])
     ->middleware('permission:requests.view');
+
+Route::post('/missions/{missionId}/reviews', [ReviewController::class, 'store'])
+    ->middleware('permission:requests.update');
+
     // Liste des demandes de l'utilisateur connecté
 Route::get('/requests', [ServiceRequestController::class, 'index'])
     ->middleware('permission:requests.view');
