@@ -202,11 +202,17 @@ function pdfDiaspoLogo(
     showSquircle?: boolean;
     borderRgb?: string;
     mintRgb?: string;
+    wordRgb?: string;
+    dotRgb?: string;
+    dotCoverRgb?: string;
     showWordmark?: boolean;
   }
 ): void {
   const showSquircle = opts?.showSquircle ?? false;
   const mintRgb = opts?.mintRgb ?? COLOR_MINT_BG;
+  const wordRgb = opts?.wordRgb ?? '1 1 1';
+  const dotRgb = opts?.dotRgb ?? COLOR_ORANGE;
+  const dotCoverRgb = opts?.dotCoverRgb ?? COLOR_BLACK;
   const showWordmark = opts?.showWordmark ?? true;
 
   if (showSquircle) {
@@ -238,11 +244,11 @@ function pdfDiaspoLogo(
     const textW = 3.223 * fontSize;
     const textX = x + (size - textW) / 2;
     const textY = y + size * 0.125;
-    pdfText(ops, textX, textY, fontSize, 'diaspo', { bold: true, rgb: '1 1 1' });
+    pdfText(ops, textX, textY, fontSize, 'diaspo', { bold: true, rgb: wordRgb });
     const dotX = textX + 0.75 * fontSize;
     const dotY = textY + 0.665 * fontSize;
-    pdfCircle(ops, dotX, dotY, 0.155 * fontSize, COLOR_BLACK);
-    pdfCircle(ops, dotX, dotY, 0.12 * fontSize, COLOR_ORANGE);
+    pdfCircle(ops, dotX, dotY, 0.155 * fontSize, dotCoverRgb);
+    pdfCircle(ops, dotX, dotY, 0.12 * fontSize, dotRgb);
   }
 }
 
@@ -478,11 +484,12 @@ export function buildReceiptPdfBytes(
   pushAscii(ops, `${COLOR_ORANGE} rg\n0 322 m\n0 ${H} l\n268 ${H} l\n160 382 76 358 0 322 c\nf\n`);
   pushAscii(ops, `${COLOR_BLACK} rg\n0 348 m\n0 ${H} l\n226 ${H} l\n136 392 64 374 0 348 c\nf\n`);
 
-  // Subtle diaspo emblem watermark at bottom-left
-  pdfDiaspoLogo(ops, 66, 46, 86, {
-    showSquircle: false,
-    mintRgb: '0.895 0.945 0.902',
-    showWordmark: false,
+  // Full diaspo logo watermark centered in the background behind all receipt content
+  pdfDiaspoLogo(ops, 291, 82, 260, {
+    mintRgb: '0.905 0.952 0.912',
+    wordRgb: '0.885 0.915 0.892',
+    dotCoverRgb: '0.976 0.992 0.978',
+    dotRgb: '0.975 0.835 0.768',
   });
 
   // Bottom-right 3-layer sweeping corner waves (Mint -> Orange -> Black)
@@ -665,6 +672,14 @@ export function buildPersonalDataPdfBytes(data: Record<string, unknown>): Uint8A
   const ops: number[] = [];
   pdfWaveChrome(ops, 'Export Données Personnelles · Loi n° 2019-014');
 
+  // Centered diaspo background watermark behind the table
+  pdfDiaspoLogo(ops, 167.5, 250, 260, {
+    mintRgb: '0.885 0.938 0.894',
+    wordRgb: '0.865 0.898 0.874',
+    dotCoverRgb: COLOR_MINT_BG,
+    dotRgb: '0.968 0.820 0.750',
+  });
+
   pdfText(ops, 360, 676, 15, 'DONNÉES PERSONNELLES', { bold: true });
   pdfText(ops, 360, 650, 8.5, 'DATE EXPORT', { bold: true, rgb: COLOR_ORANGE });
   pdfText(ops, 434, 650, 8.5, `:  ${exportedAt}`, { bold: true });
@@ -690,9 +705,8 @@ export function buildPersonalDataPdfBytes(data: Record<string, unknown>): Uint8A
   pdfText(ops, 234, 545, 8.5, 'VALEUR ENREGISTRÉE', { bold: true, rgb: '1 1 1' });
 
   let y = 504;
-  rows.forEach((row, idx) => {
-    const fill = idx % 2 === 0 ? '1 1 1' : COLOR_MINT_BG;
-    pdfRect(ops, tableX, y, tableW, 32, { fill, stroke: COLOR_MINT_BORDER, lineWidth: 0.5 });
+  rows.forEach((row) => {
+    pdfRect(ops, tableX, y, tableW, 32, { stroke: COLOR_MINT_BORDER, lineWidth: 0.5 });
     pdfText(ops, 58, y + 12, 9, row.label, { rgb: COLOR_TEXT_MUTED });
     pdfText(ops, 234, y + 12, 9, truncateText(row.value, 54), { bold: row.bold });
     y -= 32;
