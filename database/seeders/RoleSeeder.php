@@ -21,6 +21,11 @@ class RoleSeeder extends Seeder
                 'description' => 'Utilisateur qui propose des services.',
             ],
             [
+                'name' => 'Responsable',
+                'slug' => 'responsable',
+                'description' => 'Valide les intervenants, traite les alertes et les litiges.',
+            ],
+            [
                 'name' => 'Administrateur',
                 'slug' => 'admin',
                 'description' => 'Gestion et administration de la plateforme.',

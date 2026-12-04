@@ -8,49 +8,89 @@ use Illuminate\Http\Request;
 
 class ServiceRequestController extends Controller
 {
-
+    /**
+     * Supprimer une demande.
+     */
     public function destroy(Request $request, int $id)
-{
-    $serviceRequest = $request->user()
-        ->serviceRequests()
-        ->findOrFail($id);
+    {
+        $serviceRequest = $request->user()
+            ->serviceRequests()
+            ->withCount(['offers', 'missions'])
+            ->findOrFail($id);
 
-    $serviceRequest->delete();
+        if (
+            $serviceRequest->offers_count > 0 ||
+            $serviceRequest->missions_count > 0
+        ) {
+            return response()->json([
+                'message' => 'Impossible de supprimer une demande ayant déjà reçu des offres ou possédant une mission.',
+            ], 409);
+        }
 
-    return response()->json([
-        'message' => 'Demande supprimée avec succès.',
-    ]);
-}
+        $serviceRequest->delete();
+
+        return response()->json([
+            'message' => 'Demande supprimée avec succès.',
+        ]);
+    }
+
+    /**
+     * Modifier une demande.
+     */
     public function update(Request $request, int $id)
-{
-    $serviceRequest = $request->user()
-        ->serviceRequests()
-        ->findOrFail($id);
+    {
+        $serviceRequest = $request->user()
+            ->serviceRequests()
+            ->withCount(['missions'])
+            ->findOrFail($id);
 
-    $validated = $request->validate([
-        'title' => ['sometimes', 'required', 'string', 'max:255'],
-        'description' => ['sometimes', 'required', 'string'],
-    ]);
+        $hasAcceptedOffer = $serviceRequest->offers()
+            ->where('status', 'acceptee')
+            ->exists();
 
-    $serviceRequest->update($validated);
+        if ($hasAcceptedOffer || $serviceRequest->missions_count > 0) {
+            return response()->json([
+                'message' => 'Cette demande ne peut plus être modifiée car une offre a été acceptée ou une mission a été créée.',
+            ], 409);
+        }
 
-    return response()->json([
-        'message' => 'Demande modifiée avec succès.',
-        'data' => $serviceRequest,
-    ]);
-}
+        if ($serviceRequest->status !== 'ouverte') {
+            return response()->json([
+                'message' => 'Seules les demandes ouvertes peuvent être modifiées.',
+            ], 409);
+        }
 
+        $validated = $request->validate([
+            'title' => ['sometimes', 'required', 'string', 'max:255'],
+            'description' => ['sometimes', 'required', 'string'],
+        ]);
+
+        $serviceRequest->update($validated);
+
+        return response()->json([
+            'message' => 'Demande modifiée avec succès.',
+            'data' => $serviceRequest,
+        ]);
+    }
+
+    /**
+     * Consulter une demande précise.
+     */
     public function show(Request $request, int $id)
-{
-    $serviceRequest = $request->user()
-        ->serviceRequests()
-        ->findOrFail($id);
+    {
+        $serviceRequest = $request->user()
+            ->serviceRequests()
+            ->findOrFail($id);
 
-    return response()->json([
-        'message' => 'Détails de la demande.',
-        'data' => $serviceRequest,
-    ]);
-}
+        return response()->json([
+            'message' => 'Détails de la demande.',
+            'data' => $serviceRequest,
+        ]);
+    }
+
+    /**
+     * Créer une demande.
+     */
     public function store(Request $request)
     {
         $validated = $request->validate([
@@ -68,6 +108,9 @@ class ServiceRequestController extends Controller
         ], 201);
     }
 
+    /**
+     * Lister les demandes de l'utilisateur connecté.
+     */
     public function index(Request $request)
     {
         $requests = $request->user()

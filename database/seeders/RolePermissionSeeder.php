@@ -13,6 +13,7 @@ class RolePermissionSeeder extends Seeder
         $client = Role::where('slug', 'client')->firstOrFail();
         $prestataire = Role::where('slug', 'prestataire')->firstOrFail();
         $admin = Role::where('slug', 'admin')->firstOrFail();
+        $responsable = Role::where('slug', 'responsable')->firstOrFail();
 
         // Permissions du client
         $client->permissions()->sync(
@@ -43,6 +44,18 @@ class RolePermissionSeeder extends Seeder
         // Permissions de l'administrateur
         $admin->permissions()->sync(
             Permission::pluck('id')
+        );
+
+        // Permissions du responsable
+        $responsable->permissions()->sync(
+            Permission::whereIn('slug', [
+                'requests.view',
+                'payments.view',
+                'messages.moderate',
+                'disputes.manage',
+                'providers.validate',
+                'alerts.manage',
+            ])->pluck('id')
         );
     }
 }
