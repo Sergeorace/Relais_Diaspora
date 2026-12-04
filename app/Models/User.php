@@ -54,4 +54,9 @@ class User extends Authenticatable
         return $this->hasMany(ServiceRequest::class);
     }
 
+    public function offers(): HasMany
+{
+    return $this->hasMany(Offer::class, 'provider_id');
+}
+
 }

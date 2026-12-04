@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\Api\OfferController;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 use App\Http\Controllers\Api\AuthController;
@@ -13,6 +14,17 @@ Route::post('/login', [AuthController::class, 'login']);
 // Routes protégées par Sanctum
 Route::middleware('auth:sanctum')->group(function () {
 
+// Création d'une offre par un prestataire
+Route::post('/offers', [OfferController::class, 'store'])
+    ->middleware('permission:offers.create');
+
+Route::put(
+    '/requests/{requestId}/offers/{offerId}/accept',
+    [OfferController::class, 'accept']
+)->middleware('permission:offers.view');
+
+Route::get('/requests/{requestId}/offers', [OfferController::class, 'index'])
+    ->middleware('permission:offers.view');
     // Supprimer une demande
 Route::delete('/requests/{id}', [ServiceRequestController::class, 'destroy'])
     ->middleware('permission:requests.delete');
