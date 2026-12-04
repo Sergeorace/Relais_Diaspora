@@ -1,7 +1,10 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" fill="none">
-  <rect width="512" height="512" rx="122" fill="#0b0b0b"/>
-  <path d="M117 120h136c72 0 123 48 123 108s-51 108-123 108h-37" stroke="#cce5cf" stroke-width="56" stroke-linecap="round" stroke-linejoin="round"/>
-  <path d="M117 336c0-60 44-108 108-108h31" stroke="#cce5cf" stroke-width="56" stroke-linecap="round"/>
-  <text x="109" y="437" font-family="system-ui, -apple-system, sans-serif" font-weight="800" font-size="88" letter-spacing="1.2" fill="#ffffff">d&#305;aspo</text>
-  <circle cx="185" cy="367" r="11" fill="#f94e06"/>
+  <style>
+    .word { fill: #0b0b0b; }
+    @media (prefers-color-scheme: dark) { .word { fill: #ffffff; } }
+  </style>
+  <path d="M96 88h160c84 0 144 56 144 126s-60 126-144 126h-44" stroke="#cce5cf" stroke-width="64" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M96 340c0-70 52-126 126-126h38" stroke="#cce5cf" stroke-width="64" stroke-linecap="round"/>
+  <text x="88" y="456" font-family="system-ui, -apple-system, sans-serif" font-weight="800" font-size="100" letter-spacing="1.6" class="word">d&#305;aspo</text>
+  <circle cx="175" cy="376" r="12" fill="#f94e06"/>
 </svg>

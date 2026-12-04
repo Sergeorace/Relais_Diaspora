@@ -205,7 +205,7 @@ function pdfDiaspoLogo(
     showWordmark?: boolean;
   }
 ): void {
-  const showSquircle = opts?.showSquircle ?? true;
+  const showSquircle = opts?.showSquircle ?? false;
   const mintRgb = opts?.mintRgb ?? COLOR_MINT_BG;
   const showWordmark = opts?.showWordmark ?? true;
 
@@ -494,9 +494,9 @@ export function buildReceiptPdfBytes(
   pushAscii(ops, `${COLOR_ORANGE} rg\n654 0 m\n${W} 0 l\n${W} 115 l\n775 62 722 32 654 0 c\nf\n`);
   pushAscii(ops, `${COLOR_BLACK} rg\n700 0 m\n${W} 0 l\n${W} 86 l\n790 44 745 20 700 0 c\nf\n`);
 
-  // Official diaspo squircle logo inside top-left wave + Receipt Title at top-right
-  pdfDiaspoLogo(ops, 22, 378, 38, { borderRgb: '1 1 1' });
-  pdfText(ops, 68, 394, 10, 'RELAIS DIASPORA', { bold: true, rgb: '1 1 1' });
+  // Official diaspo emblem (no black box) inside top-left wave + Receipt Title at top-right
+  pdfDiaspoLogo(ops, 20, 378, 38);
+  pdfText(ops, 66, 394, 10, 'RELAIS DIASPORA', { bold: true, rgb: '1 1 1' });
 
   pdfText(ops, 470, 358, 25, 'REÇU DE PAIEMENT', { bold: true, rgb: COLOR_BLACK });
   pdfLine(ops, 470, 348, 786, 348, COLOR_BLACK, 1.4);

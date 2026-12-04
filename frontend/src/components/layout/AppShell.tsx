@@ -175,7 +175,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
       {/* Independent scrollable content pane */}
       <div className="flex min-w-0 flex-1 flex-col lg:h-screen lg:overflow-hidden">
-        <header className="sticky top-0 z-20 flex h-16 shrink-0 items-center justify-between gap-3 border-b border-black/8 bg-[#cce5cf]/95 px-4 backdrop-blur-xs lg:px-8 dark:border-white/10 dark:bg-[#0c120e]/95">
+        <header className="sticky top-0 z-20 flex h-16 shrink-0 items-center justify-between gap-3 border-b border-black/8 bg-white/95 px-4 backdrop-blur-xs lg:px-8 dark:border-white/10 dark:bg-[#0c120e]/95">
           <div className="flex items-center gap-3 lg:hidden">
             <Link to="/dashboard">
               <BrandMark />

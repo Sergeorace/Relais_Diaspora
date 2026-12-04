@@ -17,6 +17,7 @@ export default defineConfig(({ mode }) => {
         injectRegister: useMocks ? null : 'auto',
         includeAssets: [
           'images/logo-diaspo.png',
+          'images/logo-diaspo-light.png',
           'icon.svg',
           'offline.html',
           'icons/icon-192.png',
