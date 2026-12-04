@@ -215,7 +215,8 @@ function truncateText(text: string, maxLen: number): string {
 
 function assemblePdfDocument(
   streamOps: number[],
-  signatureRaster: PdfRasterImage | null
+  signatureRaster: PdfRasterImage | null,
+  pageSize: { width: number; height: number } = { width: 595, height: 842 }
 ): Uint8Array {
   const pdf: number[] = [];
   pushAscii(pdf, '%PDF-1.4\n%\xE2\xE3\xCF\xD3\n');
@@ -237,7 +238,7 @@ function assemblePdfDocument(
   const xObjectRes = signatureRaster ? ' /XObject << /Im1 7 0 R >>' : '';
   writeObj(
     3,
-    `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 4 0 R /F2 5 0 R >>${xObjectRes} >> /Contents 6 0 R >>`
+    `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${pageSize.width} ${pageSize.height}] /Resources << /Font << /F1 4 0 R /F2 5 0 R >>${xObjectRes} >> /Contents 6 0 R >>`
   );
   writeObj(4, '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>');
   writeObj(
@@ -340,12 +341,42 @@ function receiptStateLabel(state: PaymentItem['state']): string {
   return map[state] ?? state;
 }
 
+function pdfPill(
+  ops: number[],
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  opts: { fill?: string; stroke?: string; lineWidth?: number }
+): void {
+  const r = h / 2;
+  const k = 0.55228475 * r;
+  const path =
+    `${(x + r).toFixed(2)} ${y.toFixed(2)} m\n` +
+    `${(x + w - r).toFixed(2)} ${y.toFixed(2)} l\n` +
+    `${(x + w - r + k).toFixed(2)} ${y.toFixed(2)} ${(x + w).toFixed(2)} ${(y + r - k).toFixed(2)} ${(x + w).toFixed(2)} ${(y + r).toFixed(2)} c\n` +
+    `${(x + w).toFixed(2)} ${(y + r + k).toFixed(2)} ${(x + w - r + k).toFixed(2)} ${(y + h).toFixed(2)} ${(x + w - r).toFixed(2)} ${(y + h).toFixed(2)} c\n` +
+    `${(x + r).toFixed(2)} ${(y + h).toFixed(2)} l\n` +
+    `${(x + r - k).toFixed(2)} ${(y + h).toFixed(2)} ${x.toFixed(2)} ${(y + r + k).toFixed(2)} ${x.toFixed(2)} ${(y + r).toFixed(2)} c\n` +
+    `${x.toFixed(2)} ${(y + r - k).toFixed(2)} ${(x + r - k).toFixed(2)} ${y.toFixed(2)} ${(x + r).toFixed(2)} ${y.toFixed(2)} c\n`;
+
+  if (opts.fill && opts.stroke) {
+    pushAscii(ops, `${opts.fill} rg\n${opts.stroke} RG\n${opts.lineWidth ?? 0.8} w\n${path}B\n`);
+  } else if (opts.fill) {
+    pushAscii(ops, `${opts.fill} rg\n${path}f\n`);
+  } else if (opts.stroke) {
+    pushAscii(ops, `${opts.stroke} RG\n${opts.lineWidth ?? 0.8} w\n${path}S\n`);
+  }
+}
+
 export function buildReceiptPdfBytes(
   payment: PaymentItem,
   branding: ReceiptBranding = DEFAULT_BRANDING,
   exportedAtIso: string = new Date().toISOString(),
   signatureRaster: PdfRasterImage | null = null
 ): Uint8Array {
+  const W = 842;
+  const H = 430;
   const operationDateTime = formatReceiptDateTime(payment.created_at);
   const emissionDateTime = formatReceiptDateTime(exportedAtIso);
   const receiptNum = `RD-${payment.mission_reference.replace('#', '')}-${payment.id}`;
@@ -353,152 +384,125 @@ export function buildReceiptPdfBytes(
   const methodLabel = payment.method === 'card' ? 'Carte bancaire (PSP)' : 'Mobile Money';
 
   const ops: number[] = [];
-  pdfWaveChrome(ops, 'Missions & Séquestre Sécurisé');
 
-  // Top-right RECU heading + receipt metadata (matches INVOICE / NO / DATE block)
-  pdfText(ops, 470, 676, 22, 'REÇU', { bold: true });
-  pdfText(ops, 360, 646, 8.5, 'N° REÇU', { bold: true, rgb: COLOR_ORANGE });
-  pdfText(ops, 444, 646, 8.5, `:  ${receiptNum}`, { bold: true });
-  pdfText(ops, 360, 630, 8.5, 'OPÉRATION', { bold: true, rgb: COLOR_ORANGE });
-  pdfText(ops, 444, 630, 8.5, `:  ${operationDateTime}`);
-  pdfText(ops, 360, 614, 8.5, 'ÉMISSION', { bold: true, rgb: COLOR_ORANGE });
-  pdfText(ops, 444, 614, 8.5, `:  ${emissionDateTime}`, { bold: true });
+  // Crisp light mint-ivory voucher canvas with subtle border
+  pdfRect(ops, 0, 0, W, H, { fill: '0.976 0.992 0.978' });
+  pdfRect(ops, 10, 10, W - 20, H - 20, { stroke: COLOR_MINT_BORDER, lineWidth: 1.0 });
 
-  // Top-left MISSION / BILL TO block
-  pdfText(ops, 46, 628, 9, 'CONCERNE :', { bold: true, rgb: COLOR_ORANGE });
+  // Top-left 3-layer sweeping corner waves (Mint -> Orange -> Black)
+  pushAscii(
+    ops,
+    `${COLOR_MINT_LIGHT} rg\n0 296 m\n0 ${H} l\n305 ${H} l\n182 372 86 346 0 296 c\nf\n`
+  );
+  pushAscii(ops, `${COLOR_ORANGE} rg\n0 322 m\n0 ${H} l\n268 ${H} l\n160 382 76 358 0 322 c\nf\n`);
+  pushAscii(ops, `${COLOR_BLACK} rg\n0 348 m\n0 ${H} l\n226 ${H} l\n136 392 64 374 0 348 c\nf\n`);
+
+  // Subtle circular R watermark at bottom-left
+  pdfCircle(ops, 112, 92, 54, '0.920 0.962 0.926');
+  pdfCircle(ops, 112, 92, 34, '0.976 0.992 0.978');
+  pdfText(ops, 98, 78, 38, 'R', { bold: true, rgb: '0.880 0.935 0.888' });
+
+  // Bottom-right 3-layer sweeping corner waves (Mint -> Orange -> Black)
+  pushAscii(
+    ops,
+    `${COLOR_MINT_LIGHT} rg\n610 0 m\n${W} 0 l\n${W} 145 l\n760 80 700 45 610 0 c\nf\n`
+  );
+  pushAscii(ops, `${COLOR_ORANGE} rg\n654 0 m\n${W} 0 l\n${W} 115 l\n775 62 722 32 654 0 c\nf\n`);
+  pushAscii(ops, `${COLOR_BLACK} rg\n700 0 m\n${W} 0 l\n${W} 86 l\n790 44 745 20 700 0 c\nf\n`);
+
+  // Brand pill inside top-left wave + Receipt Title at top-right
+  pdfCircle(ops, 36, 400, 12, COLOR_ORANGE, '1 1 1');
+  pdfText(ops, 31.5, 395.5, 12.5, 'R', { bold: true, rgb: '1 1 1' });
+  pdfText(ops, 54, 397, 9.5, 'RELAIS DIASPORA', { bold: true, rgb: '1 1 1' });
+
+  pdfText(ops, 470, 358, 25, 'REÇU DE PAIEMENT', { bold: true, rgb: COLOR_BLACK });
+  pdfLine(ops, 470, 348, 786, 348, COLOR_BLACK, 1.4);
+  pdfLine(ops, 470, 345, 786, 345, COLOR_ORANGE, 1.0);
+
+  // Left No. & Date/Time rows
+  pdfText(ops, 56, 304, 10, 'N°', { bold: true, rgb: COLOR_ORANGE });
+  pdfText(ops, 108, 304, 10, receiptNum, { bold: true });
+  pdfLine(ops, 102, 299, 286, 299, COLOR_TEXT_MUTED, 0.7);
+
+  pdfText(ops, 56, 276, 10, 'Date', { bold: true, rgb: COLOR_ORANGE });
+  pdfText(ops, 108, 276, 9.5, `${operationDateTime}  (Émis le ${emissionDateTime})`);
+  pdfLine(ops, 102, 271, 412, 271, COLOR_TEXT_MUTED, 0.7);
+
+  // Lined Cash-Receipt fields across full width
+  pdfText(ops, 56, 236, 10, 'Reçu / Mission', { bold: true });
   pdfText(
     ops,
-    46,
-    612,
-    10.5,
-    `${payment.mission_reference} · ${truncateText(payment.mission_title, 30)}`,
+    144,
+    236,
+    10,
+    `${payment.mission_reference} · ${truncateText(payment.mission_title, 48)}   (${stateLabel})`,
     { bold: true }
   );
-  pdfText(ops, 46, 596, 8.5, `Statut : ${stateLabel}`, { bold: true, rgb: COLOR_GREEN_TEXT });
-  pdfText(ops, 46, 581, 8.5, `Méthode : ${methodLabel}`, { rgb: COLOR_TEXT_MUTED });
-  pdfText(ops, 46, 566, 8.5, 'Profil sécurisé sans fuite PII (Loi n° 2019-014)', {
-    rgb: COLOR_TEXT_MUTED,
-  });
+  pdfLine(ops, 140, 231, 786, 231, COLOR_TEXT_MUTED, 0.75);
 
-  // Central bordered table matching template layout
-  const tableX = 44;
-  const tableW = 507;
-  pdfRect(ops, tableX, 514, tableW, 28, { fill: COLOR_BLACK });
-  pdfText(ops, 56, 524, 8.5, 'N°', { bold: true, rgb: '1 1 1' });
-  pdfText(ops, 96, 524, 8.5, 'DÉSIGNATION', { bold: true, rgb: '1 1 1' });
-  pdfText(ops, 326, 524, 8.5, 'QTÉ', { bold: true, rgb: '1 1 1' });
-  pdfText(ops, 376, 524, 8.5, 'UNITAIRE', { bold: true, rgb: '1 1 1' });
-  pdfText(ops, 468, 524, 8.5, 'MONTANT', { bold: true, rgb: '1 1 1' });
+  pdfText(ops, 56, 200, 10, 'Montant réglé', { bold: true });
+  pdfText(
+    ops,
+    144,
+    200,
+    10,
+    `${payment.total_xof.toLocaleString('fr-FR')} FCFA  (${payment.amount_xof.toLocaleString('fr-FR')} + frais ${payment.fee_xof.toLocaleString('fr-FR')} FCFA)`
+  );
+  pdfLine(ops, 140, 195, 456, 195, COLOR_TEXT_MUTED, 0.75);
 
-  const tableRows = [
-    {
-      no: '01',
-      desc: `Prestation mission (${payment.mission_reference})`,
-      qty: '1',
-      unit: `${payment.amount_xof.toLocaleString('fr-FR')} FCFA`,
-      amount: `${payment.amount_xof.toLocaleString('fr-FR')} FCFA`,
-    },
-    {
-      no: '02',
-      desc: 'Frais de service & protection séquestre',
-      qty: '1',
-      unit: `${payment.fee_xof.toLocaleString('fr-FR')} FCFA`,
-      amount: `${payment.fee_xof.toLocaleString('fr-FR')} FCFA`,
-    },
-    {
-      no: '03',
-      desc: truncateText(payment.exchange_rate_note, 40),
-      qty: '-',
-      unit: 'Taux fixe',
-      amount: 'Inclus',
-    },
-  ];
+  pdfText(ops, 474, 200, 10, 'Méthode', { bold: true });
+  pdfText(
+    ops,
+    532,
+    200,
+    9.5,
+    `${methodLabel}  ·  ${truncateText(payment.payout_reference ?? 'Séquestre actif', 22)}`
+  );
+  pdfLine(ops, 528, 195, 786, 195, COLOR_TEXT_MUTED, 0.75);
 
-  let rowY = 478;
-  tableRows.forEach((row, idx) => {
-    const fill = idx % 2 === 0 ? '1 1 1' : COLOR_MINT_BG;
-    pdfRect(ops, tableX, rowY, tableW, 36, {
-      fill,
-      stroke: COLOR_MINT_BORDER,
-      lineWidth: 0.5,
-    });
-    pdfText(ops, 56, rowY + 14, 9, row.no, { bold: true });
-    pdfText(ops, 96, rowY + 14, 8.5, row.desc);
-    pdfText(ops, 331, rowY + 14, 9, row.qty);
-    pdfText(ops, 376, rowY + 14, 9, row.unit);
-    pdfText(ops, 468, rowY + 14, 9, row.amount, { bold: idx < 2 });
-    rowY -= 36;
-  });
+  pdfText(ops, 56, 164, 10, 'Pour', { bold: true });
+  pdfText(
+    ops,
+    94,
+    164,
+    9.5,
+    `Paiement séquestre Relais Diaspora · ${truncateText(payment.exchange_rate_note, 40)} · Loi n° 2019-014 (Sans PII)`,
+    { rgb: COLOR_TEXT_MUTED }
+  );
+  pdfLine(ops, 90, 159, 786, 159, COLOR_TEXT_MUTED, 0.75);
 
-  // Outer crisp border around table + vertical column dividers
-  const tableBottom = rowY + 36;
-  const tableTop = 542;
-  pdfRect(ops, tableX, tableBottom, tableW, tableTop - tableBottom, {
-    stroke: COLOR_BLACK,
-    lineWidth: 0.8,
-  });
-  [84, 314, 364, 456].forEach((colX) => {
-    pdfLine(ops, colX, tableBottom, colX, 514, COLOR_MINT_BORDER, 0.5);
-  });
+  // Bottom-left 3 Pill Boxes (matching Account Balance / Paid Payment / Balance Due)
+  pdfText(ops, 56, 120, 9.5, 'Montant mission', { bold: true, rgb: COLOR_TEXT_MUTED });
+  pdfPill(ops, 174, 111, 186, 24, { fill: '1 1 1', stroke: COLOR_TEXT_MUTED, lineWidth: 0.8 });
+  pdfText(ops, 192, 119, 9.5, `${payment.amount_xof.toLocaleString('fr-FR')} FCFA`, { bold: true });
 
-  // Payment Information (left) & Totals Card (right)
-  pdfText(ops, 46, 356, 9, 'INFORMATIONS SÉQUESTRE', { bold: true, rgb: COLOR_ORANGE });
-  const infoRows: Array<[string, string]> = [
-    ['Plateforme', 'Relais Diaspora'],
-    ['Réf. Mission', payment.mission_reference],
-    ['Réf. Versement', truncateText(payment.payout_reference ?? 'En attente de libération', 26)],
-    ['Méthode', methodLabel],
-    ['Horodatage', operationDateTime],
-    ['Conformité', 'Loi n° 2019-014 (Sans PII)'],
-  ];
-  let infoY = 338;
-  for (const [k, v] of infoRows) {
-    pdfText(ops, 46, infoY, 8.5, k, { rgb: COLOR_TEXT_MUTED });
-    pdfText(ops, 134, infoY, 8.5, `:  ${v}`);
-    infoY -= 16;
-  }
+  pdfText(ops, 56, 88, 9.5, 'Frais séquestre', { bold: true, rgb: COLOR_TEXT_MUTED });
+  pdfPill(ops, 174, 79, 186, 24, { fill: '1 1 1', stroke: COLOR_TEXT_MUTED, lineWidth: 0.8 });
+  pdfText(ops, 192, 87, 9.5, `${payment.fee_xof.toLocaleString('fr-FR')} FCFA`);
 
-  // Right Subtotal + Dark Total Box (matches invoice summary card)
-  pdfRect(ops, 318, 290, 233, 80, {
+  pdfText(ops, 56, 56, 10, 'Total réglé', { bold: true, rgb: COLOR_BLACK });
+  pdfPill(ops, 174, 47, 186, 24, {
     fill: COLOR_MINT_CARD,
-    stroke: COLOR_MINT_BORDER,
-    lineWidth: 0.7,
+    stroke: COLOR_ORANGE,
+    lineWidth: 1.1,
   });
-  pdfText(ops, 334, 348, 8.5, 'SOUS-TOTAL', { bold: true });
-  pdfText(ops, 456, 348, 8.5, `${payment.amount_xof.toLocaleString('fr-FR')} FCFA`, { bold: true });
-  pdfText(ops, 334, 328, 8.5, 'FRAIS SÉQUESTRE');
-  pdfText(ops, 456, 328, 8.5, `${payment.fee_xof.toLocaleString('fr-FR')} FCFA`);
-  pdfText(ops, 334, 308, 8.5, 'PROTECTION');
-  pdfText(ops, 456, 308, 8.5, 'Incluse');
-
-  pdfRect(ops, 318, 254, 233, 36, { fill: COLOR_BLACK });
-  pdfRect(ops, 318, 254, 5, 36, { fill: COLOR_ORANGE });
-  pdfText(ops, 334, 267, 10.5, 'TOTAL', { bold: true, rgb: COLOR_ORANGE });
-  pdfText(ops, 444, 267, 11.5, `${payment.total_xof.toLocaleString('fr-FR')} FCFA`, {
+  pdfText(ops, 192, 55, 10.5, `${payment.total_xof.toLocaleString('fr-FR')} FCFA`, {
     bold: true,
-    rgb: '1 1 1',
+    rgb: COLOR_ORANGE,
   });
 
-  // Notes (bottom left) & Proportional Signature + Signer (bottom right)
-  pdfText(ops, 46, 206, 8.5, 'NOTES', { bold: true, rgb: COLOR_ORANGE });
-  pdfText(ops, 46, 190, 8.5, 'Les fonds restent sécurisés jusqu’à la validation de la', {
-    rgb: COLOR_TEXT_MUTED,
-  });
-  pdfText(ops, 46, 177, 8.5, 'mission ou saisie du code client à usage unique.', {
-    rgb: COLOR_TEXT_MUTED,
-  });
-  pdfText(ops, 46, 162, 8.5, 'Merci pour votre confiance sur Relais Diaspora.', {
-    bold: true,
-  });
+  // Bottom-right "Validé par" + Signature line + proportional signature
+  pdfText(ops, 470, 74, 9.5, 'Validé', { bold: true });
+  pdfText(ops, 470, 62, 9.5, 'par', { bold: true });
 
   if (signatureRaster) {
-    const maxDrawW = 190;
-    const maxDrawH = 74;
+    const maxDrawW = 160;
+    const maxDrawH = 58;
     const drawScale = Math.min(maxDrawW / signatureRaster.width, maxDrawH / signatureRaster.height);
     const drawW = signatureRaster.width * drawScale;
     const drawH = signatureRaster.height * drawScale;
-    const drawX = 334 + (200 - drawW) / 2;
-    const drawY = 166 + (74 - drawH) / 2;
+    const drawX = 524 + (176 - drawW) / 2;
+    const drawY = 68;
     pushAscii(
       ops,
       `q\n${drawW.toFixed(2)} 0 0 ${drawH.toFixed(2)} ${drawX.toFixed(2)} ${drawY.toFixed(2)} cm\n/Im1 Do\nQ\n`
@@ -506,39 +510,19 @@ export function buildReceiptPdfBytes(
   } else {
     pushAscii(
       ops,
-      `${COLOR_ORANGE} RG\n1.9 w\n368 188 m 394 214 420 178 450 202 c 476 218 498 184 522 198 c S\n`
+      `${COLOR_ORANGE} RG\n1.8 w\n544 82 m 570 104 596 72 624 94 c 648 108 668 78 690 90 c S\n`
     );
   }
 
-  pdfLine(ops, 344, 158, 544, 158, COLOR_MINT_BORDER, 0.7);
-  pdfText(ops, 344, 142, 10, branding.receipt_signer_name || DEFAULT_BRANDING.receipt_signer_name, {
+  pdfLine(ops, 514, 62, 704, 62, COLOR_TEXT_MUTED, 0.8);
+  pdfText(ops, 514, 46, 9.5, branding.receipt_signer_name || DEFAULT_BRANDING.receipt_signer_name, {
     bold: true,
   });
-  pdfText(
-    ops,
-    344,
-    128,
-    8,
-    branding.receipt_signer_title || DEFAULT_BRANDING.receipt_signer_title,
-    { rgb: COLOR_TEXT_MUTED }
-  );
-
-  // Bottom dark wave contact/audit details
-  pdfText(ops, 46, 28, 7.5, `Reçu N° ${receiptNum}  ·  Émis le ${emissionDateTime}`, {
-    rgb: COLOR_MINT_LIGHT,
-  });
-  pdfText(ops, 46, 14, 7.5, 'Justificatif officiel généré sans exposition de coordonnées', {
-    rgb: '0.78 0.80 0.79',
-  });
-  pdfText(ops, 424, 34, 8, 'Relais Diaspora · Togo / Diaspora', {
-    bold: true,
-    rgb: '1 1 1',
-  });
-  pdfText(ops, 424, 20, 7.5, 'Séquestre FCFA certifié · Page 1/1', {
-    rgb: COLOR_MINT_LIGHT,
+  pdfText(ops, 514, 33, 8, branding.receipt_signer_title || DEFAULT_BRANDING.receipt_signer_title, {
+    rgb: COLOR_TEXT_MUTED,
   });
 
-  return assemblePdfDocument(ops, signatureRaster);
+  return assemblePdfDocument(ops, signatureRaster, { width: W, height: H });
 }
 
 export async function downloadReceiptPdf(
