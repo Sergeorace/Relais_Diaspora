@@ -163,6 +163,89 @@ function pdfLine(
   );
 }
 
+function pdfRoundedRect(
+  ops: number[],
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  r: number,
+  opts: { fill?: string; stroke?: string; lineWidth?: number }
+): void {
+  const k = 0.55228475 * r;
+  const path =
+    `${(x + r).toFixed(2)} ${y.toFixed(2)} m\n` +
+    `${(x + w - r).toFixed(2)} ${y.toFixed(2)} l\n` +
+    `${(x + w - r + k).toFixed(2)} ${y.toFixed(2)} ${(x + w).toFixed(2)} ${(y + r - k).toFixed(2)} ${(x + w).toFixed(2)} ${(y + r).toFixed(2)} c\n` +
+    `${(x + w).toFixed(2)} ${(y + h - r).toFixed(2)} l\n` +
+    `${(x + w).toFixed(2)} ${(y + h - r + k).toFixed(2)} ${(x + w - r + k).toFixed(2)} ${(y + h).toFixed(2)} ${(x + w - r).toFixed(2)} ${(y + h).toFixed(2)} c\n` +
+    `${(x + r).toFixed(2)} ${(y + h).toFixed(2)} l\n` +
+    `${(x + r - k).toFixed(2)} ${(y + h).toFixed(2)} ${x.toFixed(2)} ${(y + h - r + k).toFixed(2)} ${x.toFixed(2)} ${(y + h - r).toFixed(2)} c\n` +
+    `${x.toFixed(2)} ${(y + r).toFixed(2)} l\n` +
+    `${x.toFixed(2)} ${(y + r - k).toFixed(2)} ${(x + r - k).toFixed(2)} ${y.toFixed(2)} ${(x + r).toFixed(2)} ${y.toFixed(2)} c\n`;
+
+  if (opts.fill && opts.stroke) {
+    pushAscii(ops, `${opts.fill} rg\n${opts.stroke} RG\n${opts.lineWidth ?? 0.8} w\n${path}B\n`);
+  } else if (opts.fill) {
+    pushAscii(ops, `${opts.fill} rg\n${path}f\n`);
+  } else if (opts.stroke) {
+    pushAscii(ops, `${opts.stroke} RG\n${opts.lineWidth ?? 0.8} w\n${path}S\n`);
+  }
+}
+
+function pdfDiaspoLogo(
+  ops: number[],
+  x: number,
+  y: number,
+  size: number,
+  opts?: {
+    showSquircle?: boolean;
+    borderRgb?: string;
+    mintRgb?: string;
+    showWordmark?: boolean;
+  }
+): void {
+  const showSquircle = opts?.showSquircle ?? true;
+  const mintRgb = opts?.mintRgb ?? COLOR_MINT_BG;
+  const showWordmark = opts?.showWordmark ?? true;
+
+  if (showSquircle) {
+    pdfRoundedRect(ops, x, y, size, size, size * 0.24, {
+      fill: COLOR_BLACK,
+      stroke: opts?.borderRgb,
+      lineWidth: 0.75,
+    });
+  }
+
+  const px = (nx: number) => (x + nx * size).toFixed(2);
+  const py = (ny: number) => (y + ny * size).toFixed(2);
+  const strokeW = (size * 0.115).toFixed(2);
+
+  pushAscii(
+    ops,
+    `q\n1 J\n1 j\n${strokeW} w\n${mintRgb} RG\n` +
+      `${px(0.24)} ${py(0.79)} m\n${px(0.51)} ${py(0.79)} l\n` +
+      `${px(0.67)} ${py(0.79)} ${px(0.77)} ${py(0.7)} ${px(0.77)} ${py(0.58)} c\n` +
+      `${px(0.77)} ${py(0.46)} ${px(0.67)} ${py(0.37)} ${px(0.51)} ${py(0.37)} c\n` +
+      `${px(0.45)} ${py(0.37)} l\nS\n` +
+      `${px(0.24)} ${py(0.37)} m\n` +
+      `${px(0.24)} ${py(0.5)} ${px(0.34)} ${py(0.58)} ${px(0.48)} ${py(0.58)} c\n` +
+      `${px(0.53)} ${py(0.58)} l\nS\nQ\n`
+  );
+
+  if (showWordmark) {
+    const fontSize = size * 0.21;
+    const textW = 3.223 * fontSize;
+    const textX = x + (size - textW) / 2;
+    const textY = y + size * 0.125;
+    pdfText(ops, textX, textY, fontSize, 'diaspo', { bold: true, rgb: '1 1 1' });
+    const dotX = textX + 0.75 * fontSize;
+    const dotY = textY + 0.665 * fontSize;
+    pdfCircle(ops, dotX, dotY, 0.155 * fontSize, COLOR_BLACK);
+    pdfCircle(ops, dotX, dotY, 0.12 * fontSize, COLOR_ORANGE);
+  }
+}
+
 function pdfWaveChrome(ops: number[], subtitle: string): void {
   // Full A4 page soft-mint canvas
   pdfRect(ops, 0, 0, 595, 842, { fill: COLOR_MINT_BG });
@@ -184,9 +267,8 @@ function pdfWaveChrome(ops: number[], subtitle: string): void {
       '189 655 85 663 0 687 c\nf\n'
   );
 
-  // Brand monogram & title in dark wave
-  pdfCircle(ops, 74, 788, 22, COLOR_ORANGE, COLOR_MINT_LIGHT);
-  pdfText(ops, 66.5, 780.5, 22, 'R', { bold: true, rgb: '1 1 1' });
+  // Official diaspo squircle logo & title in dark wave
+  pdfDiaspoLogo(ops, 52, 766, 44, { borderRgb: COLOR_MINT_LIGHT });
   pdfText(ops, 108, 794, 18, 'RELAIS DIASPORA', { bold: true, rgb: '1 1 1' });
   pdfText(ops, 108, 777, 8.5, subtitle.toUpperCase(), { rgb: COLOR_MINT_LIGHT });
 
@@ -397,10 +479,12 @@ export function buildReceiptPdfBytes(
   pushAscii(ops, `${COLOR_ORANGE} rg\n0 322 m\n0 ${H} l\n268 ${H} l\n160 382 76 358 0 322 c\nf\n`);
   pushAscii(ops, `${COLOR_BLACK} rg\n0 348 m\n0 ${H} l\n226 ${H} l\n136 392 64 374 0 348 c\nf\n`);
 
-  // Subtle circular R watermark at bottom-left
-  pdfCircle(ops, 112, 92, 54, '0.920 0.962 0.926');
-  pdfCircle(ops, 112, 92, 34, '0.976 0.992 0.978');
-  pdfText(ops, 98, 78, 38, 'R', { bold: true, rgb: '0.880 0.935 0.888' });
+  // Subtle diaspo emblem watermark at bottom-left
+  pdfDiaspoLogo(ops, 66, 46, 86, {
+    showSquircle: false,
+    mintRgb: '0.895 0.945 0.902',
+    showWordmark: false,
+  });
 
   // Bottom-right 3-layer sweeping corner waves (Mint -> Orange -> Black)
   pushAscii(
@@ -410,10 +494,9 @@ export function buildReceiptPdfBytes(
   pushAscii(ops, `${COLOR_ORANGE} rg\n654 0 m\n${W} 0 l\n${W} 115 l\n775 62 722 32 654 0 c\nf\n`);
   pushAscii(ops, `${COLOR_BLACK} rg\n700 0 m\n${W} 0 l\n${W} 86 l\n790 44 745 20 700 0 c\nf\n`);
 
-  // Brand pill inside top-left wave + Receipt Title at top-right
-  pdfCircle(ops, 36, 400, 12, COLOR_ORANGE, '1 1 1');
-  pdfText(ops, 31.5, 395.5, 12.5, 'R', { bold: true, rgb: '1 1 1' });
-  pdfText(ops, 54, 397, 9.5, 'RELAIS DIASPORA', { bold: true, rgb: '1 1 1' });
+  // Official diaspo squircle logo inside top-left wave + Receipt Title at top-right
+  pdfDiaspoLogo(ops, 22, 378, 38, { borderRgb: '1 1 1' });
+  pdfText(ops, 68, 394, 10, 'RELAIS DIASPORA', { bold: true, rgb: '1 1 1' });
 
   pdfText(ops, 470, 358, 25, 'REÇU DE PAIEMENT', { bold: true, rgb: COLOR_BLACK });
   pdfLine(ops, 470, 348, 786, 348, COLOR_BLACK, 1.4);

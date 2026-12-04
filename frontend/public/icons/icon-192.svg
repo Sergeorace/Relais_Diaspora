@@ -1,5 +1,7 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 192 192">
-  <rect width="192" height="192" rx="48" fill="#cce5cf" />
-  <circle cx="96" cy="96" r="64" fill="#f94e06" />
-  <text x="96" y="118" text-anchor="middle" font-family="system-ui, -apple-system, sans-serif" font-weight="900" font-size="76" fill="#ffffff">R</text>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 192 192" fill="none">
+  <rect width="192" height="192" rx="46" fill="#0b0b0b"/>
+  <path d="M44 45h51c27 0 46 18 46 40.5S122 126 95 126H81" stroke="#cce5cf" stroke-width="21" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M44 126c0-22.5 16.5-40.5 40.5-40.5H96" stroke="#cce5cf" stroke-width="21" stroke-linecap="round"/>
+  <text x="41" y="164" font-family="system-ui, -apple-system, sans-serif" font-weight="800" font-size="33" letter-spacing="0.5" fill="#ffffff">d&#305;aspo</text>
+  <circle cx="69.5" cy="137.5" r="4.1" fill="#f94e06"/>
 </svg>
