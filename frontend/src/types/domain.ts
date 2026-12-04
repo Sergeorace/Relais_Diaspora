@@ -133,6 +133,8 @@ export interface PaymentItem {
   mission_id: number;
   mission_reference: string;
   mission_title: string;
+  client_pseudonym?: string;
+  intervenant_pseudonym?: string;
   amount_xof: number;
   fee_xof: number;
   total_xof: number;

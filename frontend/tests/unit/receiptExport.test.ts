@@ -13,6 +13,8 @@ const samplePayment: PaymentItem = {
   mission_id: 2001,
   mission_reference: '#2001',
   mission_title: 'Course · Pharmacie & Riz',
+  client_pseudonym: 'Akouvi D.',
+  intervenant_pseudonym: 'Intervenant K.',
   amount_xof: 38500,
   fee_xof: 1925,
   total_xof: 40425,
@@ -38,6 +40,8 @@ describe('Receipt PDF and Excel exports', () => {
     expect(text).toContain('xref');
     expect(text).toContain('%%EOF');
     expect(text).toContain('#2001');
+    expect(text).toContain('Akouvi D.');
+    expect(text).toContain('Intervenant K.');
     expect(text).toContain('diaspo');
     expect(text).toContain(formatReceiptDateTime(exportedAt));
     expect(text).not.toContain('Koffi Mensah');
@@ -54,6 +58,8 @@ describe('Receipt PDF and Excel exports', () => {
     const decoded = new TextDecoder('utf-8').decode(bytes);
     expect(decoded).toContain('xl/worksheets/sheet1.xml');
     expect(decoded).toContain('#2001');
+    expect(decoded).toContain('Akouvi D.');
+    expect(decoded).toContain('Intervenant K.');
     expect(decoded).not.toContain('Koffi Mensah');
     expect(decoded).not.toContain('Signataire');
     expect(decoded).toContain(formatReceiptDateTime(samplePayment.created_at));

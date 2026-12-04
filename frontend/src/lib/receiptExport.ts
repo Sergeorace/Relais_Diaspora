@@ -432,74 +432,86 @@ export function buildReceiptPdfBytes(
   pdfLine(ops, 470, 348, 786, 348, COLOR_BLACK, 1.4);
   pdfLine(ops, 470, 345, 786, 345, COLOR_ORANGE, 1.0);
 
-  // Left No. & Date/Time rows
-  pdfText(ops, 56, 304, 10, 'N°', { bold: true, rgb: COLOR_ORANGE });
-  pdfText(ops, 108, 304, 10, receiptNum, { bold: true });
-  pdfLine(ops, 102, 299, 286, 299, COLOR_TEXT_MUTED, 0.7);
+  const clientName = payment.client_pseudonym || 'Client diaspora';
+  const providerName = payment.intervenant_pseudonym || 'Intervenant vérifié';
 
-  pdfText(ops, 56, 276, 10, 'Date', { bold: true, rgb: COLOR_ORANGE });
-  pdfText(ops, 108, 276, 9.5, `${operationDateTime}  (Émis le ${emissionDateTime})`);
-  pdfLine(ops, 102, 271, 412, 271, COLOR_TEXT_MUTED, 0.7);
+  // Left No. & Date/Time rows
+  pdfText(ops, 56, 308, 10, 'N°', { bold: true, rgb: COLOR_ORANGE });
+  pdfText(ops, 108, 308, 10, receiptNum, { bold: true });
+  pdfLine(ops, 102, 303, 286, 303, COLOR_TEXT_MUTED, 0.7);
+
+  pdfText(ops, 56, 282, 10, 'Date', { bold: true, rgb: COLOR_ORANGE });
+  pdfText(ops, 108, 282, 9.5, `${operationDateTime}  (Émis le ${emissionDateTime})`);
+  pdfLine(ops, 102, 277, 412, 277, COLOR_TEXT_MUTED, 0.7);
+
+  // Demandeur (client) & En charge du travail (intervenant)
+  pdfText(ops, 56, 248, 10, 'Demandeur', { bold: true });
+  pdfText(ops, 136, 248, 10, truncateText(clientName, 32), { bold: true });
+  pdfLine(ops, 132, 243, 442, 243, COLOR_TEXT_MUTED, 0.75);
+
+  pdfText(ops, 462, 248, 10, 'En charge', { bold: true });
+  pdfText(ops, 532, 248, 10, truncateText(providerName, 28), { bold: true });
+  pdfLine(ops, 528, 243, 786, 243, COLOR_TEXT_MUTED, 0.75);
 
   // Lined Cash-Receipt fields across full width
-  pdfText(ops, 56, 236, 10, 'Reçu / Mission', { bold: true });
+  pdfText(ops, 56, 216, 10, 'Reçu / Mission', { bold: true });
   pdfText(
     ops,
     144,
-    236,
+    216,
     10,
     `${payment.mission_reference} · ${truncateText(payment.mission_title, 48)}   (${stateLabel})`,
     { bold: true }
   );
-  pdfLine(ops, 140, 231, 786, 231, COLOR_TEXT_MUTED, 0.75);
+  pdfLine(ops, 140, 211, 786, 211, COLOR_TEXT_MUTED, 0.75);
 
-  pdfText(ops, 56, 200, 10, 'Montant réglé', { bold: true });
+  pdfText(ops, 56, 184, 10, 'Montant réglé', { bold: true });
   pdfText(
     ops,
     144,
-    200,
+    184,
     10,
     `${payment.total_xof.toLocaleString('fr-FR')} FCFA  (${payment.amount_xof.toLocaleString('fr-FR')} + frais ${payment.fee_xof.toLocaleString('fr-FR')} FCFA)`
   );
-  pdfLine(ops, 140, 195, 456, 195, COLOR_TEXT_MUTED, 0.75);
+  pdfLine(ops, 140, 179, 456, 179, COLOR_TEXT_MUTED, 0.75);
 
-  pdfText(ops, 474, 200, 10, 'Méthode', { bold: true });
+  pdfText(ops, 474, 184, 10, 'Méthode', { bold: true });
   pdfText(
     ops,
     532,
-    200,
+    184,
     9.5,
     `${methodLabel}  ·  ${truncateText(payment.payout_reference ?? 'Séquestre actif', 22)}`
   );
-  pdfLine(ops, 528, 195, 786, 195, COLOR_TEXT_MUTED, 0.75);
+  pdfLine(ops, 528, 179, 786, 179, COLOR_TEXT_MUTED, 0.75);
 
-  pdfText(ops, 56, 164, 10, 'Pour', { bold: true });
+  pdfText(ops, 56, 152, 10, 'Pour', { bold: true });
   pdfText(
     ops,
     94,
-    164,
+    152,
     9.5,
     `Paiement séquestre diaspo · ${truncateText(payment.exchange_rate_note, 40)} · Loi n° 2019-014 (Sans PII)`,
     { rgb: COLOR_TEXT_MUTED }
   );
-  pdfLine(ops, 90, 159, 786, 159, COLOR_TEXT_MUTED, 0.75);
+  pdfLine(ops, 90, 147, 786, 147, COLOR_TEXT_MUTED, 0.75);
 
   // Bottom-left 3 Pill Boxes (matching Account Balance / Paid Payment / Balance Due)
-  pdfText(ops, 56, 120, 9.5, 'Montant mission', { bold: true, rgb: COLOR_TEXT_MUTED });
-  pdfPill(ops, 174, 111, 186, 24, { fill: '1 1 1', stroke: COLOR_TEXT_MUTED, lineWidth: 0.8 });
-  pdfText(ops, 192, 119, 9.5, `${payment.amount_xof.toLocaleString('fr-FR')} FCFA`, { bold: true });
+  pdfText(ops, 56, 114, 9.5, 'Montant mission', { bold: true, rgb: COLOR_TEXT_MUTED });
+  pdfPill(ops, 174, 105, 186, 24, { fill: '1 1 1', stroke: COLOR_TEXT_MUTED, lineWidth: 0.8 });
+  pdfText(ops, 192, 113, 9.5, `${payment.amount_xof.toLocaleString('fr-FR')} FCFA`, { bold: true });
 
-  pdfText(ops, 56, 88, 9.5, 'Frais séquestre', { bold: true, rgb: COLOR_TEXT_MUTED });
-  pdfPill(ops, 174, 79, 186, 24, { fill: '1 1 1', stroke: COLOR_TEXT_MUTED, lineWidth: 0.8 });
-  pdfText(ops, 192, 87, 9.5, `${payment.fee_xof.toLocaleString('fr-FR')} FCFA`);
+  pdfText(ops, 56, 82, 9.5, 'Frais séquestre', { bold: true, rgb: COLOR_TEXT_MUTED });
+  pdfPill(ops, 174, 73, 186, 24, { fill: '1 1 1', stroke: COLOR_TEXT_MUTED, lineWidth: 0.8 });
+  pdfText(ops, 192, 81, 9.5, `${payment.fee_xof.toLocaleString('fr-FR')} FCFA`);
 
-  pdfText(ops, 56, 56, 10, 'Total réglé', { bold: true, rgb: COLOR_BLACK });
-  pdfPill(ops, 174, 47, 186, 24, {
+  pdfText(ops, 56, 50, 10, 'Total réglé', { bold: true, rgb: COLOR_BLACK });
+  pdfPill(ops, 174, 41, 186, 24, {
     fill: COLOR_MINT_CARD,
     stroke: COLOR_ORANGE,
     lineWidth: 1.1,
   });
-  pdfText(ops, 192, 55, 10.5, `${payment.total_xof.toLocaleString('fr-FR')} FCFA`, {
+  pdfText(ops, 192, 49, 10.5, `${payment.total_xof.toLocaleString('fr-FR')} FCFA`, {
     bold: true,
     rgb: COLOR_ORANGE,
   });
@@ -795,6 +807,8 @@ export function buildReceiptXlsxBytes(
     ['Référence reçu', `RD-${payment.mission_reference.replace('#', '')}-${payment.id}`],
     ['Référence mission', payment.mission_reference],
     ['Mission', payment.mission_title],
+    ['Demandeur', payment.client_pseudonym || 'Client diaspora'],
+    ['En charge du travail', payment.intervenant_pseudonym || 'Intervenant vérifié'],
     ['État du séquestre', receiptStateLabel(payment.state)],
     ['Méthode', payment.method],
     ['Montant mission (FCFA)', payment.amount_xof],

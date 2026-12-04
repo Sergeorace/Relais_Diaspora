@@ -451,6 +451,8 @@ export const handlers = [
       mission_id: missionId,
       mission_reference: mission.reference,
       mission_title: targetReq.title,
+      client_pseudonym: mission.client.pseudonym,
+      intervenant_pseudonym: mission.intervenant.pseudonym,
       amount_xof: quote.subtotalXof,
       fee_xof: quote.feeXof,
       total_xof: quote.totalXof,
@@ -749,7 +751,16 @@ export const handlers = [
 
   // ======================== PAYMENTS ========================
   http.get('*/api/v1/payments', () => {
-    return HttpResponse.json({ data: getMockDb().payments });
+    const db = getMockDb();
+    const enriched = db.payments.map((p) => {
+      const mission = db.missions.find((m) => m.id === p.mission_id);
+      return {
+        ...p,
+        client_pseudonym: p.client_pseudonym ?? mission?.client.pseudonym,
+        intervenant_pseudonym: p.intervenant_pseudonym ?? mission?.intervenant.pseudonym,
+      };
+    });
+    return HttpResponse.json({ data: enriched });
   }),
 
   http.post('*/api/v1/payments/:id/initiate', async ({ params, request }) => {

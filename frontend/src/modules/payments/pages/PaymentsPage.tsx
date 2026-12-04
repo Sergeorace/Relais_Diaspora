@@ -12,6 +12,7 @@ import { formatCurrency, formatShortDate, matchesSearch } from '../../../lib/for
 import { downloadReceiptExcel, downloadReceiptPdf } from '../../../lib/receiptExport';
 import { useAppStore } from '../../../lib/store';
 import { useReceiptBranding } from '../../../hooks/useReceiptBranding';
+import { useMissions } from '../../missions';
 import { useOpenDisputeMutation } from '../../moderation';
 import {
   useConfirmReceiptMutation,
@@ -29,11 +30,22 @@ export function PaymentsPage() {
   const showToast = useAppStore((s) => s.showToast);
 
   const { data: payments = [] } = usePayments();
-  const filteredPayments = payments.filter((p) =>
+  const { data: missions = [] } = useMissions();
+  const enrichedPayments = payments.map((p) => {
+    const mission = missions.find((m) => m.id === p.mission_id);
+    return {
+      ...p,
+      client_pseudonym: p.client_pseudonym ?? mission?.client.pseudonym,
+      intervenant_pseudonym: p.intervenant_pseudonym ?? mission?.intervenant.pseudonym,
+    };
+  });
+  const filteredPayments = enrichedPayments.filter((p) =>
     matchesSearch(
       searchQuery,
       p.mission_reference,
       p.mission_title,
+      p.client_pseudonym,
+      p.intervenant_pseudonym,
       p.state,
       p.method,
       p.payout_reference,
