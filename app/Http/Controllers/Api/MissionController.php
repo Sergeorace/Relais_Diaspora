@@ -86,32 +86,74 @@ class MissionController extends Controller
 
     public function complete(Request $request, int $missionId)
     {
+        $mission = DB::transaction(function () use ($request, $missionId) {
+
         $mission = Mission::whereKey($missionId)
             ->where('provider_id', $request->user()->id)
+            ->lockForUpdate()
             ->firstOrFail();
 
         if ($mission->status !== 'en_cours') {
-            return response()->json([
-                'message' => 'Seule une mission en cours peut être terminée.',
-            ], 409);
+            abort(409, 'Seule une mission en cours peut être terminée.');
         }
 
-        DB::transaction(function () use ($mission) {
-            $mission->update([
-            'status' => 'terminee',
+        $mission->update([
+            'status' => 'attente_confirmation',
             'completed_at' => now(),
-            ]);
+        ]);
 
-            $mission->serviceRequest()->update([
-                'status' => 'terminee',
-                ]);
-            });
-            return response()->json([
-                'message' => 'Mission terminée avec succès.',
-                'data' => $mission->load('provider:id,name'),
-            ]);
+        $mission->serviceRequest()->update([
+            'status' => 'attente_confirmation',
+        ]);
+
+        return $mission;
+        });
+
+        return response()->json([
+        'message' => 'Mission terminée. En attente de confirmation du client.',
+        'data' => $mission->load('provider:id,name'),
+        ]);
+    }
+
+    public function confirm(Request $request, int $missionId)
+{
+    $mission = DB::transaction(function () use ($request, $missionId) {
+
+        $mission = Mission::with('serviceRequest')
+            ->whereKey($missionId)
+            ->lockForUpdate()
+            ->firstOrFail();
+
+        // Vérifier que le client connecté possède la demande
+        abort_unless(
+            $mission->serviceRequest->user_id === $request->user()->id,
+            404
+        );
+
+        // Vérifier que le prestataire a terminé la mission
+        if ($mission->status !== 'attente_confirmation') {
+            abort(409, 'Cette mission ne peut pas encore être confirmée.');
         }
 
+        $mission->update([
+            'status' => 'terminee',
+        ]);
+
+        $mission->serviceRequest()->update([
+            'status' => 'terminee',
+        ]);
+
+        return $mission->fresh();
+    });
+
+    return response()->json([
+        'message' => 'Réception confirmée avec succès.',
+        'data' => $mission->load([
+        'serviceRequest',
+        'provider:id,name',
+        ]),
+    ]);
+}
 
 
 }

@@ -21,6 +21,8 @@ Route::post('/offers/{offerId}/mission', [MissionController::class, 'store'])
 // Démarrage d'une mission par le prestataire
 Route::put('/missions/{missionId}/start', [MissionController::class, 'start'])
     ->middleware('permission:services.manage');
+Route::put('/missions/{missionId}/confirm', [MissionController::class, 'confirm'])
+    ->middleware('permission:requests.update');
 
 // Fin d'une mission par le prestataire
 Route::put('/missions/{missionId}/complete', [MissionController::class, 'complete'])
