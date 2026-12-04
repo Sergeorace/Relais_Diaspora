@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\Api\MissionController;
 use App\Http\Controllers\Api\OfferController;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
@@ -13,6 +14,17 @@ Route::post('/login', [AuthController::class, 'login']);
 
 // Routes protégées par Sanctum
 Route::middleware('auth:sanctum')->group(function () {
+// Création d'une mission à partir d'une offre acceptée
+Route::post('/offers/{offerId}/mission', [MissionController::class, 'store'])
+    ->middleware('permission:offers.view');
+
+// Démarrage d'une mission par le prestataire
+Route::put('/missions/{missionId}/start', [MissionController::class, 'start'])
+    ->middleware('permission:services.manage');
+
+// Fin d'une mission par le prestataire
+Route::put('/missions/{missionId}/complete', [MissionController::class, 'complete'])
+    ->middleware('permission:services.manage');
 
 // Création d'une offre par un prestataire
 Route::post('/offers', [OfferController::class, 'store'])

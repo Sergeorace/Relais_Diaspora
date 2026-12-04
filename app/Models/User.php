@@ -45,18 +45,22 @@ class User extends Authenticatable
             'password' => 'hashed',
         ];
     } public function roles(): BelongsToMany
-{
-    return $this->belongsToMany(Role::class)
-        ->withTimestamps();
-}
+    {
+        return $this->belongsToMany(Role::class)
+            ->withTimestamps();
+    }
     public function serviceRequests(): HasMany
     {
         return $this->hasMany(ServiceRequest::class);
     }
 
     public function offers(): HasMany
-{
-    return $this->hasMany(Offer::class, 'provider_id');
-}
+    {
+        return $this->hasMany(Offer::class, 'provider_id');
+    }
 
+    public function missions(): HasMany
+    {
+        return $this->hasMany(Mission::class, 'provider_id');
+    }
 }
