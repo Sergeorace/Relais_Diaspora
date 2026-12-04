@@ -26,9 +26,16 @@ export function OffersComparisonPage() {
   const matchingReq =
     requests?.find(
       (r) =>
+        r.status === 'published' &&
         (r.offers?.length ?? 0) > 0 &&
         matchesSearch(searchQuery, r.reference, r.title, r.public_zone)
     ) ??
+    requests?.find(
+      (r) =>
+        (r.offers?.length ?? 0) > 0 &&
+        matchesSearch(searchQuery, r.reference, r.title, r.public_zone)
+    ) ??
+    requests?.find((r) => r.status === 'published' && (r.offers?.length ?? 0) > 0) ??
     requests?.find((r) => (r.offers?.length ?? 0) > 0) ??
     requests?.[0];
   const activeRequestId = Number.isFinite(requestId) && requestId > 0 ? requestId : matchingReq?.id;
@@ -95,8 +102,19 @@ export function OffersComparisonPage() {
           <div className="grid gap-4 md:grid-cols-3">
             {visibleOffers.map((offer) => {
               const p = offer.intervenant;
+              const isAccepted = offer.status === 'accepted';
+              const isClosedForOtherOffers = request.status !== 'published' && !isAccepted;
               return (
-                <Card key={offer.id} className="flex flex-col justify-between gap-4">
+                <Card
+                  key={offer.id}
+                  className={`flex flex-col justify-between gap-4 ${
+                    isAccepted
+                      ? 'border-2 border-[#0b0b0b] dark:border-[#f94e06]'
+                      : isClosedForOtherOffers
+                        ? 'opacity-75'
+                        : ''
+                  }`}
+                >
                   <div className="space-y-3">
                     <div className="flex items-center justify-between gap-2">
                       <div className="flex items-center gap-2.5">
@@ -135,16 +153,24 @@ export function OffersComparisonPage() {
                     )}
                   </div>
 
-                  {offer.status === 'accepted' && request.mission_id ? (
-                    <Link to={`/missions/${request.mission_id}`}>
-                      <Button className="w-full" variant="secondary">
-                        {t('offers.seeMission')}
-                      </Button>
-                    </Link>
+                  {isAccepted && request.mission_id ? (
+                    <div className="space-y-2">
+                      <p className="text-center text-[11px] font-bold tracking-wide text-emerald-700 uppercase dark:text-emerald-300">
+                        {t('offers.offerSelected')}
+                      </p>
+                      <Link to={`/missions/${request.mission_id}`} className="block">
+                        <Button className="w-full" variant="secondary">
+                          {t('offers.seeMission')}
+                        </Button>
+                      </Link>
+                    </div>
+                  ) : isClosedForOtherOffers ? (
+                    <div className="rounded-full border border-black/10 bg-neutral-100 py-2.5 text-center text-xs font-semibold text-neutral-500 dark:border-white/10 dark:bg-white/5 dark:text-neutral-400">
+                      {t('offers.offerNotSelected')}
+                    </div>
                   ) : (
                     <Button
                       className="w-full"
-                      disabled={request.status !== 'published'}
                       loading={acceptMutation.isPending}
                       onClick={() => void handleAccept(offer.id)}
                     >

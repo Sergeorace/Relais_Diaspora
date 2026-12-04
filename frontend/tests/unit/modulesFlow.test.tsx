@@ -1,7 +1,7 @@
 import React from 'react';
 import { describe, expect, it } from 'vitest';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { MemoryRouter, Route, Routes } from 'react-router-dom';
+import { Link, MemoryRouter, Route, Routes } from 'react-router-dom';
 import { AppProviders } from '../../src/app/providers/AppProviders';
 import { OffersComparisonPage } from '../../src/modules/offers';
 import { ChatPage } from '../../src/modules/messaging';
@@ -124,5 +124,45 @@ describe('Core UI modules against MSW', () => {
       method: 'POST',
       body: JSON.stringify({ email: 'akouvi@diaspora.example' }),
     });
+  });
+
+  it('shows Offre retenue and Offre non retenue clearly after an offer is accepted', async () => {
+    await apiRequest('/auth/login', {
+      method: 'POST',
+      body: JSON.stringify({ email: 'akouvi@diaspora.example' }),
+    });
+
+    render(
+      <AppProviders>
+        <MemoryRouter initialEntries={['/offers/101']}>
+          <Routes>
+            <Route path="/offers/:requestId" element={<OffersComparisonPage />} />
+            <Route
+              path="/missions/:missionId"
+              element={<Link to="/offers/101">Retour aux offres</Link>}
+            />
+          </Routes>
+        </MemoryRouter>
+      </AppProviders>
+    );
+
+    const chooseButtons = await screen.findAllByRole('button', {
+      name: /Choisir cette offre|Choose this offer/i,
+    });
+    expect(chooseButtons).toHaveLength(3);
+
+    fireEvent.click(chooseButtons[1]);
+
+    const backLink = await screen.findByRole('link', { name: 'Retour aux offres' });
+    fireEvent.click(backLink);
+
+    expect(
+      await screen.findByRole('button', { name: /Voir la mission|View mission/i })
+    ).toBeInTheDocument();
+    expect(screen.getByText(/Offre retenue|Selected offer/i)).toBeInTheDocument();
+    expect(screen.getAllByText(/Offre non retenue|Not selected/i)).toHaveLength(2);
+    expect(
+      screen.queryByRole('button', { name: /Choisir cette offre|Choose this offer/i })
+    ).not.toBeInTheDocument();
   });
 });

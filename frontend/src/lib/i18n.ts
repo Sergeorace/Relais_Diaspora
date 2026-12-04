@@ -168,6 +168,8 @@ const resources = {
         verifiedNotice:
           'Les intervenants sont validés par un administrateur. Leurs coordonnées restent masquées.',
         noContactClients: 'Vous ne voyez jamais les coordonnées des clients.',
+        offerSelected: 'Offre retenue',
+        offerNotSelected: 'Offre non retenue',
       },
       missions: {
         trackingTitle: 'Suivi de la mission',
@@ -532,6 +534,8 @@ const resources = {
         sendOffer: 'Send offer',
         verifiedNotice: 'Providers are verified by an administrator. Contact info stays hidden.',
         noContactClients: 'You never see clients’ contact details.',
+        offerSelected: 'Selected offer',
+        offerNotSelected: 'Not selected',
       },
       missions: {
         trackingTitle: 'Mission tracking',
