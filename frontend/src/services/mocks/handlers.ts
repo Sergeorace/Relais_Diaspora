@@ -22,6 +22,34 @@ function requireUser() {
   return user;
 }
 
+/** Génère un code à 6 chiffres cryptographiquement aléatoire et unique pour la mission. */
+function generateUniqueDeliveryCode(existingCodes: Set<string>): string {
+  for (let attempt = 0; attempt < 25; attempt += 1) {
+    let value: number;
+    if (typeof globalThis.crypto?.getRandomValues === 'function') {
+      const buf = new Uint32Array(1);
+      globalThis.crypto.getRandomValues(buf);
+      value = 100000 + (buf[0] % 900000);
+    } else {
+      value = 100000 + Math.floor(Math.random() * 900000);
+    }
+    const code = String(value);
+    if (!existingCodes.has(code)) return code;
+  }
+  return String(100000 + (Date.now() % 900000));
+}
+
+/** Ne révèle le code de remise à usage unique qu’au client demandeur tant que la mission n’est pas clôturée. */
+function sanitizeMissionForViewer(mission: MissionItem, viewer: PublicUser | null): MissionItem {
+  const isOwnerOrDemoSeed = viewer?.id === mission.client.id || mission.id < 2000;
+  const canSeeDeliveryCode =
+    viewer?.role === 'client' && isOwnerOrDemoSeed && mission.status !== 'confirmed';
+  return {
+    ...mission,
+    delivery_code_preview: canSeeDeliveryCode ? (mission.delivery_code_preview ?? null) : null,
+  };
+}
+
 function pushMockNotification(
   title: string,
   body: string,
@@ -388,7 +416,10 @@ export const handlers = [
     const missionId = nextMockId();
     targetReq.mission_id = missionId;
 
-    const deliveryCode = String(Math.floor(100000 + Math.random() * 899999));
+    const existingCodes = new Set(
+      db.missions.map((m) => m.delivery_code_preview).filter((c): c is string => Boolean(c))
+    );
+    const deliveryCode = generateUniqueDeliveryCode(existingCodes);
     const milestones: MilestoneItem[] =
       targetReq.type === 'construction'
         ? [
@@ -411,6 +442,10 @@ export const handlers = [
           ]
         : [];
 
+    const viewer = getActiveUser();
+    const clientActor =
+      viewer && viewer.role === 'client' ? sanitizePublicUser(viewer) : targetReq.client;
+
     const mission: MissionItem = {
       id: missionId,
       reference: `#${missionId}`,
@@ -418,7 +453,7 @@ export const handlers = [
       progress_percent: 25,
       current_zone: targetReq.public_zone,
       delivery_code_preview: deliveryCode,
-      client: targetReq.client,
+      client: clientActor,
       intervenant: targetOffer.intervenant,
       request: {
         id: targetReq.id,
@@ -435,7 +470,7 @@ export const handlers = [
           id: nextMockId(),
           step_status: 'assigned',
           comment: `Offre de ${targetOffer.intervenant.pseudonym} acceptée.`,
-          actor: targetReq.client,
+          actor: clientActor,
           created_at: new Date().toISOString(),
         },
       ],
@@ -483,21 +518,28 @@ export const handlers = [
       `/missions/${mission.id}`
     );
 
-    return HttpResponse.json({ mission, payment }, { status: 201 });
+    return HttpResponse.json(
+      { mission: sanitizeMissionForViewer(mission, getActiveUser()), payment },
+      { status: 201 }
+    );
   }),
 
   // ======================== MISSIONS & MILESTONES ========================
   http.get('*/api/v1/missions', () => {
     const db = getMockDb();
-    return HttpResponse.json({ data: db.missions });
+    const viewer = getActiveUser();
+    return HttpResponse.json({
+      data: db.missions.map((m) => sanitizeMissionForViewer(m, viewer)),
+    });
   }),
 
   http.get('*/api/v1/missions/:id', ({ params }) => {
     const id = Number(params.id);
     const db = getMockDb();
+    const viewer = getActiveUser();
     const mission = db.missions.find((m) => m.id === id);
     if (!mission) return HttpResponse.json({ message: 'Mission introuvable' }, { status: 404 });
-    return HttpResponse.json({ data: mission });
+    return HttpResponse.json({ data: sanitizeMissionForViewer(mission, viewer) });
   }),
 
   http.post('*/api/v1/missions/:id/steps', async ({ params, request }) => {
@@ -541,7 +583,7 @@ export const handlers = [
       created_at: new Date().toISOString(),
     });
 
-    return HttpResponse.json({ data: mission });
+    return HttpResponse.json({ data: sanitizeMissionForViewer(mission, user) });
   }),
 
   http.post('*/api/v1/missions/:id/confirm-delivery', async ({ params, request }) => {
@@ -552,13 +594,16 @@ export const handlers = [
     const mission = db.missions.find((m) => m.id === id);
     if (!mission) return HttpResponse.json({ message: 'Mission introuvable' }, { status: 404 });
 
+    if (mission.status === 'confirmed' || !mission.delivery_code_preview) {
+      return HttpResponse.json(
+        { message: 'Ce code de remise à usage unique a déjà été utilisé.' },
+        { status: 409 }
+      );
+    }
+
     const body = (await request.json().catch(() => ({}))) as { delivery_code?: string };
     const code = (body.delivery_code ?? '').trim();
-    if (
-      mission.delivery_code_preview &&
-      code !== mission.delivery_code_preview &&
-      code !== '482917'
-    ) {
+    if (!/^\d{6}$/.test(code) || code !== mission.delivery_code_preview) {
       return HttpResponse.json(
         { message: 'Code de remise incorrect. Vérifiez le code communiqué par le client.' },
         { status: 422 }
@@ -567,6 +612,7 @@ export const handlers = [
 
     mission.status = 'confirmed';
     mission.progress_percent = 100;
+    mission.delivery_code_preview = null;
     mission.steps.push({
       id: nextMockId(),
       step_status: 'confirmed',
@@ -595,7 +641,7 @@ export const handlers = [
       });
     }
 
-    return HttpResponse.json({ data: mission });
+    return HttpResponse.json({ data: sanitizeMissionForViewer(mission, user) });
   }),
 
   http.post('*/api/v1/missions/:id/review', async ({ params, request }) => {

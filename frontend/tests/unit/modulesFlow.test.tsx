@@ -6,6 +6,8 @@ import { AppProviders } from '../../src/app/providers/AppProviders';
 import { OffersComparisonPage } from '../../src/modules/offers';
 import { ChatPage } from '../../src/modules/messaging';
 import { PaymentsPage } from '../../src/modules/payments';
+import { apiRequest } from '../../src/services/api';
+import type { MissionItem, PaymentItem } from '../../src/types/domain';
 
 describe('Core UI modules against MSW', () => {
   it('renders offers comparison with ratings & zero phone/email', async () => {
@@ -69,5 +71,58 @@ describe('Core UI modules against MSW', () => {
     const clearBtn = screen.getByRole('button', { name: /Effacer la recherche|Clear search/i });
     fireEvent.click(clearBtn);
     expect(screen.getByText('Course · Marché')).toBeInTheDocument();
+  });
+
+  it('generates unique 6-digit delivery code hidden from provider and invalidates after single use', async () => {
+    await apiRequest('/auth/login', {
+      method: 'POST',
+      body: JSON.stringify({ email: 'akouvi@diaspora.example' }),
+    });
+
+    const accepted = await apiRequest<{ mission: MissionItem; payment: PaymentItem }>(
+      '/offers/304/accept',
+      { method: 'POST' }
+    );
+    const secretCode = accepted.mission.delivery_code_preview;
+    expect(secretCode).toMatch(/^\d{6}$/);
+    expect(secretCode).not.toBe('482917');
+
+    // L'intervenant ne doit jamais recevoir le code dans la réponse API ni pouvoir utiliser 482917
+    await apiRequest('/auth/login', {
+      method: 'POST',
+      body: JSON.stringify({ email: 'koffi@relais.tg' }),
+    });
+    const asProvider = await apiRequest<{ data: MissionItem }>(`/missions/${accepted.mission.id}`);
+    expect(asProvider.data.delivery_code_preview).toBeNull();
+
+    await expect(
+      apiRequest(`/missions/${accepted.mission.id}/confirm-delivery`, {
+        method: 'POST',
+        body: JSON.stringify({ delivery_code: '482917' }),
+      })
+    ).rejects.toThrow();
+
+    // Validation réussie avec le vrai code unique, puis consommation immédiate (usage unique)
+    const confirmed = await apiRequest<{ data: MissionItem }>(
+      `/missions/${accepted.mission.id}/confirm-delivery`,
+      {
+        method: 'POST',
+        body: JSON.stringify({ delivery_code: secretCode }),
+      }
+    );
+    expect(confirmed.data.status).toBe('confirmed');
+    expect(confirmed.data.delivery_code_preview).toBeNull();
+
+    await expect(
+      apiRequest(`/missions/${accepted.mission.id}/confirm-delivery`, {
+        method: 'POST',
+        body: JSON.stringify({ delivery_code: secretCode }),
+      })
+    ).rejects.toThrow(/déjà été utilisé/i);
+
+    await apiRequest('/auth/login', {
+      method: 'POST',
+      body: JSON.stringify({ email: 'akouvi@diaspora.example' }),
+    });
   });
 });

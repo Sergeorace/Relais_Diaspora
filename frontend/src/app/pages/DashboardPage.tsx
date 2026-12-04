@@ -263,16 +263,18 @@ export function DashboardPage() {
                 })}
               </ul>
 
-              {activeMission.delivery_code_preview && user?.role !== 'intervenant' && (
-                <div className="rounded-2xl bg-neutral-100 p-3.5 text-center dark:bg-white/5">
-                  <p className="text-[11px] font-semibold text-neutral-600 dark:text-neutral-300">
-                    {t('missions.deliveryCodeTitle')}
-                  </p>
-                  <p className="mt-1 font-mono text-2xl font-black tracking-[0.35em]">
-                    {activeMission.delivery_code_preview}
-                  </p>
-                </div>
-              )}
+              {activeMission.delivery_code_preview &&
+                user?.role === 'client' &&
+                activeMission.status !== 'confirmed' && (
+                  <div className="rounded-2xl bg-neutral-100 p-3.5 text-center dark:bg-white/5">
+                    <p className="text-[11px] font-semibold text-neutral-600 dark:text-neutral-300">
+                      {t('missions.deliveryCodeTitle')}
+                    </p>
+                    <p className="mt-1 font-mono text-2xl font-black tracking-[0.35em]">
+                      {activeMission.delivery_code_preview}
+                    </p>
+                  </div>
+                )}
 
               <Link to={`/missions/${activeMission.id}`} className="block">
                 <Button className="w-full" size="sm">

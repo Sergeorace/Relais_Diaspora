@@ -121,22 +121,24 @@ export function MissionDetailPage() {
 
           {/* Quick communication & delivery code row */}
           <div className="grid gap-4 md:grid-cols-2">
-            {mission.delivery_code_preview && user?.role !== 'intervenant' && (
-              <Card className="flex items-center justify-between gap-3 bg-[#0b0b0b] text-white dark:bg-[#151e18]">
-                <div>
-                  <p className="text-xs font-medium text-neutral-300">
-                    {t('missions.deliveryCodeTitle')}
-                  </p>
-                  <p className="mt-1 font-mono text-2xl font-black tracking-widest text-[#f94e06]">
-                    {mission.delivery_code_preview}
-                  </p>
-                </div>
-                <Badge tone="accent">
-                  <KeyRound className="h-3 w-3" />
-                  {t('missions.singleUse')}
-                </Badge>
-              </Card>
-            )}
+            {mission.delivery_code_preview &&
+              user?.role === 'client' &&
+              mission.status !== 'confirmed' && (
+                <Card className="flex items-center justify-between gap-3 bg-[#0b0b0b] text-white dark:bg-[#151e18]">
+                  <div>
+                    <p className="text-xs font-medium text-neutral-300">
+                      {t('missions.deliveryCodeTitle')}
+                    </p>
+                    <p className="mt-1 font-mono text-2xl font-black tracking-widest text-[#f94e06]">
+                      {mission.delivery_code_preview}
+                    </p>
+                  </div>
+                  <Badge tone="accent">
+                    <KeyRound className="h-3 w-3" />
+                    {t('missions.singleUse')}
+                  </Badge>
+                </Card>
+              )}
 
             <Card className="flex flex-wrap items-center justify-between gap-2">
               <div>
@@ -277,7 +279,7 @@ export function MissionDetailPage() {
                     label={t('missions.enterDeliveryCode')}
                     value={codeInput}
                     onChange={(e) => setCodeInput(e.target.value)}
-                    placeholder="482917"
+                    placeholder="••••••"
                     maxLength={6}
                     error={codeError ?? undefined}
                   />
