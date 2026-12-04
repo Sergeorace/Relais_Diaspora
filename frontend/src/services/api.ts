@@ -14,14 +14,6 @@ export class ApiError extends Error {
   }
 }
 
-function isMswControllerActive(): boolean {
-  if (typeof navigator === 'undefined' || !('serviceWorker' in navigator)) {
-    return false;
-  }
-  const scriptURL = navigator.serviceWorker.controller?.scriptURL ?? '';
-  return scriptURL.includes('mockServiceWorker.js');
-}
-
 async function runInMemoryMock(path: string, fetchInit: RequestInit): Promise<Response | null> {
   const [{ ensureMockDbHydrated }, { getResponse }, { handlers }] = await Promise.all([
     import('./mocks/db'),
@@ -53,34 +45,17 @@ export async function apiRequest<T>(path: string, options: RequestInit = {}): Pr
     headers,
   };
 
-  const canUseInMemoryFallback =
+  const canUseInMemoryMock =
     import.meta.env.VITE_USE_MOCKS === 'true' &&
     !import.meta.env.VITEST &&
     typeof window !== 'undefined';
 
   let response: Response;
-  if (canUseInMemoryFallback && !isMswControllerActive()) {
+  if (canUseInMemoryMock) {
     const mocked = await runInMemoryMock(path, fetchInit);
     response = mocked ?? (await fetch(`${API_BASE}${path}`, fetchInit));
   } else {
-    try {
-      response = await fetch(`${API_BASE}${path}`, fetchInit);
-      if (canUseInMemoryFallback && response.status >= 500) {
-        const mocked = await runInMemoryMock(path, fetchInit);
-        if (mocked) response = mocked;
-      }
-    } catch (err) {
-      if (canUseInMemoryFallback) {
-        const mocked = await runInMemoryMock(path, fetchInit);
-        if (mocked) {
-          response = mocked;
-        } else {
-          throw err;
-        }
-      } else {
-        throw err;
-      }
-    }
+    response = await fetch(`${API_BASE}${path}`, fetchInit);
   }
 
   const payload = await response.json().catch(() => ({}));
@@ -93,7 +68,7 @@ export async function apiRequest<T>(path: string, options: RequestInit = {}): Pr
   }
 
   const method = (options.method ?? 'GET').toUpperCase();
-  if (canUseInMemoryFallback && method !== 'GET') {
+  if (canUseInMemoryMock && method !== 'GET') {
     const { persistMockDb } = await import('./mocks/db');
     await persistMockDb();
   }
