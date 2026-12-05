@@ -821,7 +821,10 @@ export const handlers = [
     const reply = {
       id: nextMockId(),
       mission_id: id,
-      body_filtered: `Bien reçu sur ${mission.reference}, je traite votre demande et vous tiens informé(e) ici.`,
+      body_filtered:
+        user?.role === 'intervenant'
+          ? `Merci, c'est noté pour ${mission.reference}. Tenez-moi informé(e) de l'avancement.`
+          : `Bien reçu sur ${mission.reference}, je traite votre demande et vous tiens informé(e) ici.`,
       moderation_action: 'allowed' as const,
       moderation_reason: null,
       risk_score: 0,
