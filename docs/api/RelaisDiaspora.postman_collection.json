@@ -1,88 +1,623 @@
 {
   "info": {
     "name": "Relais Diaspora API v1",
-    "description": "Collection officielle Postman pour tester l'API Relais Diaspora (Auth, 4 types de demandes, Offres, Missions, Chat & Détection, LiveKit, Séquestre & Webhooks).",
+    "description": "Collection officielle Postman pour tester l'ensemble de l'API Relais Diaspora (Santé, Identité & Loi 2019-014, Demandes 4 types, Offres, Missions, Suivi temps réel & Remise, Chat & Détection anti-contournement, Appels LiveKit, Paiements Séquestre FCFA & Webhooks HMAC, Modération & Push).",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "variable": [
     { "key": "baseUrl", "value": "http://localhost/api/v1" },
+    { "key": "pspSecret", "value": "change_me_psp_hmac_secret" },
     { "key": "tokenClient", "value": "" },
     { "key": "tokenIntervenant", "value": "" },
-    { "key": "tokenResponsable", "value": "" }
+    { "key": "tokenResponsable", "value": "" },
+    { "key": "tokenTemp", "value": "" },
+    { "key": "tempEmail", "value": "" },
+    { "key": "newRequestId", "value": "" },
+    { "key": "newOfferId", "value": "" },
+    { "key": "newMissionId", "value": "" },
+    { "key": "deliveryCode", "value": "" },
+    { "key": "newPaymentId", "value": "" },
+    { "key": "newDisputeId", "value": "" },
+    { "key": "idemKey", "value": "" },
+    { "key": "idemConfirmKey", "value": "" },
+    { "key": "pspTimestamp", "value": "" },
+    { "key": "pspSignature", "value": "" },
+    { "key": "pspBody", "value": "" }
   ],
   "item": [
     {
-      "name": "1. Auth - Login Client (Akouvi)",
+      "name": "01. Santé API (/health)",
+      "request": {
+        "method": "GET",
+        "header": [{ "key": "Accept", "value": "application/json" }],
+        "url": "{{baseUrl}}/health"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('Status 200 OK', () => pm.response.to.have.status(200));",
+              "pm.test('Service ok', () => pm.expect(pm.response.json().status).to.eql('ok'));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "02. Auth - Login Client (Akouvi)",
       "request": {
         "method": "POST",
-        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "header": [
+          { "key": "Content-Type", "value": "application/json" },
+          { "key": "Accept", "value": "application/json" }
+        ],
         "url": "{{baseUrl}}/auth/login",
         "body": {
           "mode": "raw",
           "raw": "{\n  \"email\": \"akouvi.montreal@example.test\",\n  \"password\": \"Diaspora@2026!\"\n}"
         }
-      }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('Login client 200', () => pm.response.to.have.status(200));",
+              "const json = pm.response.json();",
+              "pm.test('Token Sanctum présent et email masqué', () => {",
+              "  pm.expect(json.token).to.be.a('string');",
+              "  pm.expect(json.user.email).to.be.undefined;",
+              "});",
+              "pm.collectionVariables.set('tokenClient', json.token);"
+            ]
+          }
+        }
+      ]
     },
     {
-      "name": "2. Demandes - Créer une Course",
+      "name": "03. Auth - Login Intervenant (Koffi)",
       "request": {
         "method": "POST",
         "header": [
           { "key": "Content-Type", "value": "application/json" },
+          { "key": "Accept", "value": "application/json" }
+        ],
+        "url": "{{baseUrl}}/auth/login",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"email\": \"koffi.lome@example.test\",\n  \"password\": \"Relais@2026!\"\n}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('Login intervenant 200', () => pm.response.to.have.status(200));",
+              "pm.collectionVariables.set('tokenIntervenant', pm.response.json().token);"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "04. Auth - Login Responsable (Afi)",
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Content-Type", "value": "application/json" },
+          { "key": "Accept", "value": "application/json" }
+        ],
+        "url": "{{baseUrl}}/auth/login",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"email\": \"afi.responsable@example.test\",\n  \"password\": \"Moderation@2026!\"\n}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('Login responsable 200', () => pm.response.to.have.status(200));",
+              "pm.collectionVariables.set('tokenResponsable', pm.response.json().token);"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "05. Auth - Profil courant (/auth/me)",
+      "request": {
+        "method": "GET",
+        "header": [
+          { "key": "Accept", "value": "application/json" },
+          { "key": "Authorization", "value": "Bearer {{tokenClient}}" }
+        ],
+        "url": "{{baseUrl}}/auth/me"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('Status 200', () => pm.response.to.have.status(200));",
+              "pm.test('Pseudonyme Akouvi_Mtl', () => pm.expect(pm.response.json().user.pseudonym).to.eql('Akouvi_Mtl'));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "06. Confidentialité - Export Loi 2019-014",
+      "request": {
+        "method": "GET",
+        "header": [
+          { "key": "Accept", "value": "application/json" },
+          { "key": "Authorization", "value": "Bearer {{tokenClient}}" }
+        ],
+        "url": "{{baseUrl}}/me/privacy/export"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('Export Loi 2019-014 200', () => pm.response.to.have.status(200));",
+              "pm.test('Base légale présente', () => pm.expect(pm.response.json().legal_basis).to.include('2019-014'));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "07. Demandes - Créer une demande (Maison vide)",
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Content-Type", "value": "application/json" },
+          { "key": "Accept", "value": "application/json" },
           { "key": "Authorization", "value": "Bearer {{tokenClient}}" }
         ],
         "url": "{{baseUrl}}/requests",
         "body": {
           "mode": "raw",
-          "raw": "{\n  \"type\": \"course\",\n  \"title\": \"Provisions du mois pour maman à Tokoin\",\n  \"description\": \"Achat de riz, huile, tomates et lait selon liste\",\n  \"public_zone\": \"Tokoin Ramco, Lomé\",\n  \"budget_max_xof\": 45000,\n  \"deadline_at\": \"2026-12-06T18:00:00Z\",\n  \"details\": {\n    \"items\": [\"Sac de riz 25kg\", \"Huile végétale 5L\", \"Lait concentré x6\"],\n    \"delivery_zone\": \"Tokoin\"\n  }\n}"
+          "raw": "{\n  \"type\": \"maison\",\n  \"title\": \"Gardiennage maison familiale Baguida\",\n  \"description\": \"Inspection hebdomadaire et contrôle compteur eau et électricité\",\n  \"public_zone\": \"Baguida Plage, Lomé\",\n  \"private_location\": \"Lot 42B derrière la pharmacie Baguida\",\n  \"budget_max_xof\": 25000,\n  \"deadline_at\": \"2026-12-15T18:00:00Z\",\n  \"details\": {\n    \"period_start\": \"2026-12-01\",\n    \"period_end\": \"2026-12-31\",\n    \"photos_required\": 4\n  }\n}"
         }
-      }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('Demande créée 201', () => pm.response.to.have.status(201));",
+              "const resData = pm.response.json().data;",
+              "pm.test('Frais CFA calculés', () => pm.expect(resData.estimated_fee_xof).to.eql(1250));",
+              "pm.collectionVariables.set('newRequestId', resData.id);"
+            ]
+          }
+        }
+      ]
     },
     {
-      "name": "3. Offres - Proposer une Offre (Koffi)",
+      "name": "08. Demandes - Lister et vérifier masquage adresse",
       "request": {
-        "method": "POST",
+        "method": "GET",
         "header": [
-          { "key": "Content-Type", "value": "application/json" },
+          { "key": "Accept", "value": "application/json" },
           { "key": "Authorization", "value": "Bearer {{tokenIntervenant}}" }
         ],
-        "url": "{{baseUrl}}/requests/1/offers",
-        "body": {
-          "mode": "raw",
-          "raw": "{\n  \"amount_xof\": 42000,\n  \"estimated_delay_hours\": 6,\n  \"proposal_note\": \"Disponible dès cet après-midi avec reçu détaillé\"\n}"
+        "url": "{{baseUrl}}/requests/{{newRequestId}}"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('Détail 200', () => pm.response.to.have.status(200));",
+              "pm.test('Adresse privée masquée avant attribution', () => {",
+              "  pm.expect(pm.response.json().data.private_location).to.be.null;",
+              "});"
+            ]
+          }
         }
-      }
+      ]
     },
     {
-      "name": "4. Chat - Tester Blocage Contact Déguisé",
+      "name": "09. Offres - Proposer une offre (Koffi)",
       "request": {
         "method": "POST",
         "header": [
           { "key": "Content-Type", "value": "application/json" },
+          { "key": "Accept", "value": "application/json" },
           { "key": "Authorization", "value": "Bearer {{tokenIntervenant}}" }
         ],
-        "url": "{{baseUrl}}/missions/1/messages",
+        "url": "{{baseUrl}}/requests/{{newRequestId}}/offers",
         "body": {
           "mode": "raw",
-          "raw": "{\n  \"body\": \"Écris-moi sur mon WhatsApp au 9O.l2.34.56 pour s'arranger\"\n}"
+          "raw": "{\n  \"amount_xof\": 24000,\n  \"estimated_delay_hours\": 6,\n  \"proposal_note\": \"Disponible avec photos horodatées sans EXIF\"\n}"
         }
-      }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('Offre créée 201', () => pm.response.to.have.status(201));",
+              "pm.collectionVariables.set('newOfferId', pm.response.json().data.id);"
+            ]
+          }
+        }
+      ]
     },
     {
-      "name": "5. Paiement - Initier Séquestre (Idempotent)",
+      "name": "10. Offres - Accepter l'offre et créer la mission (Akouvi)",
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Accept", "value": "application/json" },
+          { "key": "Authorization", "value": "Bearer {{tokenClient}}" }
+        ],
+        "url": "{{baseUrl}}/offers/{{newOfferId}}/accept"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('Offre acceptée 200', () => pm.response.to.have.status(200));",
+              "const resData = pm.response.json().data;",
+              "pm.test('Code remise généré', () => pm.expect(resData.delivery_code_preview).to.have.lengthOf(6));",
+              "pm.collectionVariables.set('newMissionId', resData.id);",
+              "pm.collectionVariables.set('deliveryCode', resData.delivery_code_preview);"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "11. Missions - Déclarer étape & suivi temps réel (Koffi)",
       "request": {
         "method": "POST",
         "header": [
           { "key": "Content-Type", "value": "application/json" },
+          { "key": "Accept", "value": "application/json" },
+          { "key": "Authorization", "value": "Bearer {{tokenIntervenant}}" }
+        ],
+        "url": "{{baseUrl}}/missions/{{newMissionId}}/steps",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"step_status\": \"en_route\",\n  \"comment\": \"En route vers Baguida Plage pour le contrôle\",\n  \"progress_percent\": 75,\n  \"current_zone\": \"Baguida Plage, Lomé\"\n}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('Étape enregistrée 201', () => pm.response.to.have.status(201));",
+              "pm.test('Progression mise à jour', () => pm.expect(pm.response.json().data.progress_percent).to.eql(75));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "12. Chat - Message métier légitime en FCFA",
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Content-Type", "value": "application/json" },
+          { "key": "Accept", "value": "application/json" },
+          { "key": "Authorization", "value": "Bearer {{tokenClient}}" }
+        ],
+        "url": "{{baseUrl}}/missions/{{newMissionId}}/messages",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"body\": \"Merci pour le suivi, le budget de 24000 FCFA est confirmé.\"\n}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('Message légitime autorisé 201', () => pm.response.to.have.status(201));",
+              "pm.test('Action allowed', () => pm.expect(pm.response.json().data.moderation_action).to.eql('allowed'));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "13. Chat - Détection & masquage contact déguisé",
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Content-Type", "value": "application/json" },
+          { "key": "Accept", "value": "application/json" },
+          { "key": "Authorization", "value": "Bearer {{tokenIntervenant}}" }
+        ],
+        "url": "{{baseUrl}}/missions/{{newMissionId}}/messages",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"body\": \"Contacte moi sur WhatsApp au 9O.l2.34.56 rapidement\"\n}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('Message traité 201', () => pm.response.to.have.status(201));",
+              "pm.test('Contact masqué par sécurité', () => {",
+              "  pm.expect(pm.response.json().data.moderation_action).to.eql('masked');",
+              "  pm.expect(pm.response.json().data.body_filtered).to.include('masquée');",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "14. Appels - Jeton LiveKit audio sans numéro",
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Content-Type", "value": "application/json" },
+          { "key": "Accept", "value": "application/json" },
+          { "key": "Authorization", "value": "Bearer {{tokenClient}}" }
+        ],
+        "url": "{{baseUrl}}/missions/{{newMissionId}}/call-token",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"call_type\": \"audio\"\n}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('Jeton LiveKit 200', () => pm.response.to.have.status(200));",
+              "pm.test('JWT et salle présents', () => {",
+              "  pm.expect(pm.response.json().token).to.be.a('string');",
+              "  pm.expect(pm.response.json().room_name).to.include('relais-mission-');",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "15. Paiement - Initier séquestre FCFA (Idempotent)",
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "exec": [
+              "pm.collectionVariables.set('idemKey', 'pm-idem-' + Date.now());"
+            ]
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('Paiement initié 201', () => pm.response.to.have.status(201));",
+              "const resData = pm.response.json().data;",
+              "pm.test('Frais FCFA et état awaiting_funds', () => {",
+              "  pm.expect(resData.state).to.eql('awaiting_funds');",
+              "  pm.expect(resData.fee_xof).to.eql(1200);",
+              "});",
+              "pm.collectionVariables.set('newPaymentId', resData.id);"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Content-Type", "value": "application/json" },
+          { "key": "Accept", "value": "application/json" },
           { "key": "Authorization", "value": "Bearer {{tokenClient}}" },
-          { "key": "Idempotency-Key", "value": "demo-idem-0001" }
+          { "key": "Idempotency-Key", "value": "{{idemKey}}" }
         ],
         "url": "{{baseUrl}}/payments",
         "body": {
           "mode": "raw",
-          "raw": "{\n  \"mission_id\": 1\n}"
+          "raw": "{\n  \"mission_id\": {{newMissionId}}\n}"
         }
       }
+    },
+    {
+      "name": "16. Webhook PSP - Signature HMAC-SHA256 (Funds Escrowed)",
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "exec": [
+              "const cryptoLib = require('crypto-js');",
+              "const ts = Math.floor(Date.now() / 1000).toString();",
+              "const paymentId = pm.collectionVariables.get('newPaymentId');",
+              "const payload = JSON.stringify({",
+              "  external_event_id: 'pm_evt_' + ts,",
+              "  payment_id: Number(paymentId),",
+              "  status: 'SUCCEEDED',",
+              "  provider_reference: 'PSP-PM-' + ts",
+              "});",
+              "const sig = cryptoLib.HmacSHA256(ts + '.' + payload, pm.collectionVariables.get('pspSecret')).toString();",
+              "pm.collectionVariables.set('pspTimestamp', ts);",
+              "pm.collectionVariables.set('pspSignature', sig);",
+              "pm.collectionVariables.set('pspBody', payload);"
+            ]
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('Webhook accepté 200', () => pm.response.to.have.status(200));",
+              "pm.test('Paiement passé en escrowed', () => pm.expect(pm.response.json().payment_state).to.eql('escrowed'));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Content-Type", "value": "application/json" },
+          { "key": "Accept", "value": "application/json" },
+          { "key": "X-PSP-Timestamp", "value": "{{pspTimestamp}}" },
+          { "key": "X-PSP-Signature", "value": "{{pspSignature}}" }
+        ],
+        "url": "{{baseUrl}}/webhooks/psp",
+        "body": {
+          "mode": "raw",
+          "raw": "{{pspBody}}"
+        }
+      }
+    },
+    {
+      "name": "17. Missions - Confirmer remise avec code unique",
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Content-Type", "value": "application/json" },
+          { "key": "Accept", "value": "application/json" },
+          { "key": "Authorization", "value": "Bearer {{tokenIntervenant}}" }
+        ],
+        "url": "{{baseUrl}}/missions/{{newMissionId}}/deliver-confirm",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"delivery_code\": \"{{deliveryCode}}\"\n}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('Remise confirmée 200', () => pm.response.to.have.status(200));",
+              "pm.test('Mission delivered', () => pm.expect(pm.response.json().mission_status).to.eql('delivered'));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "18. Paiement - Confirmer réception OTP (Clôture 5 -> 6)",
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "exec": [
+              "pm.collectionVariables.set('idemConfirmKey', 'pm-confirm-' + Date.now());"
+            ]
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('Paiement clôturé 200', () => pm.response.to.have.status(200));",
+              "pm.test('État final closed', () => pm.expect(pm.response.json().data.state).to.eql('closed'));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Content-Type", "value": "application/json" },
+          { "key": "Accept", "value": "application/json" },
+          { "key": "Authorization", "value": "Bearer {{tokenIntervenant}}" },
+          { "key": "Idempotency-Key", "value": "{{idemConfirmKey}}" }
+        ],
+        "url": "{{baseUrl}}/payments/{{newPaymentId}}/confirm",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"otp_code\": \"123456\"\n}"
+        }
+      }
+    },
+    {
+      "name": "19. Missions - Noter la mission (F16)",
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Content-Type", "value": "application/json" },
+          { "key": "Accept", "value": "application/json" },
+          { "key": "Authorization", "value": "Bearer {{tokenClient}}" }
+        ],
+        "url": "{{baseUrl}}/missions/{{newMissionId}}/review",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"rating\": 5,\n  \"comment\": \"Travail rapide et photos conformes.\"\n}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('Avis enregistré 201', () => pm.response.to.have.status(201));",
+              "pm.test('Note 5/5', () => pm.expect(pm.response.json().data.rating).to.eql(5));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "20. Modération - Tableau de bord Back-office (Afi)",
+      "request": {
+        "method": "GET",
+        "header": [
+          { "key": "Accept", "value": "application/json" },
+          { "key": "Authorization", "value": "Bearer {{tokenResponsable}}" }
+        ],
+        "url": "{{baseUrl}}/moderation/dashboard"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('Dashboard modération 200', () => pm.response.to.have.status(200));",
+              "pm.test('Indicateurs présents', () => {",
+              "  pm.expect(pm.response.json().metrics.open_alerts_count).to.be.at.least(1);",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "21. Push - Enregistrer abonnement Web Push (F15)",
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Content-Type", "value": "application/json" },
+          { "key": "Accept", "value": "application/json" },
+          { "key": "Authorization", "value": "Bearer {{tokenClient}}" }
+        ],
+        "url": "{{baseUrl}}/push/subscribe",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"endpoint\": \"https://push.example.test/sub/akouvi-1\",\n  \"public_key\": \"demo_pub_key\",\n  \"auth_token\": \"demo_auth_token\"\n}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('Abonnement Push 201', () => pm.response.to.have.status(201));"
+            ]
+          }
+        }
+      ]
     }
   ]
 }

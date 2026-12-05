@@ -3,7 +3,7 @@ services:
   # RESEAU EDGE : Seuls WAF et LiveKit publient des ports vers l'hote
   # ============================================================================
   waf:
-    image: owasp/modsecurity-crs:4.25-lts-nginx
+    image: owasp/modsecurity-crs:4.25-nginx-lts
     container_name: relais_waf
     ports:
       - "80:8080"
@@ -176,14 +176,17 @@ services:
   postgres:
     image: postgres:18-alpine
     container_name: relais_postgres
+    ports:
+      - "127.0.0.1:5435:5432"
     environment:
       POSTGRES_DB: ${DB_DATABASE:-relais_diaspora}
       POSTGRES_USER: ${DB_USERNAME:-relais_app}
       POSTGRES_PASSWORD: ${DB_PASSWORD:-change_me_local_pg_secret}
     volumes:
-      - pg_data:/var/lib/postgresql/data
+      - pg_data:/var/lib/postgresql
     networks:
       - data
+      - edge
     restart: unless-stopped
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U ${DB_USERNAME:-relais_app} -d ${DB_DATABASE:-relais_diaspora}"]
