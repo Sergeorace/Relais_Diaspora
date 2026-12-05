@@ -23,8 +23,8 @@ export function LandingPage() {
   const { t } = useTranslation();
   const navigate = useNavigate();
   const loginMutation = useLoginMutation();
-  const [email, setEmail] = useState('akouvi@diaspora.example');
-  const [password, setPassword] = useState('password123');
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
 
   const missionTypes = [
     { icon: ShoppingBag, labelKey: 'requests.catCourse', descKey: 'extra.step1Desc' },
