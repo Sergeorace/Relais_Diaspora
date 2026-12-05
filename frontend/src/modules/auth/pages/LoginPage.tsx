@@ -23,7 +23,7 @@ export function LoginPage() {
   const navigate = useNavigate();
   const [showPwd, setShowPwd] = useState(false);
   const [otpMode, setOtpMode] = useState(false);
-  const [otpCode, setOtpCode] = useState('123456');
+  const [otpCode, setOtpCode] = useState('');
   const [formError, setFormError] = useState<string | null>(null);
 
   const loginMutation = useLoginMutation();
@@ -36,8 +36,8 @@ export function LoginPage() {
   } = useForm<LoginFormValues>({
     resolver: zodResolver(loginSchema),
     defaultValues: {
-      email: 'akouvi@diaspora.example',
-      password: 'password123',
+      email: '',
+      password: '',
       rememberMe: true,
     },
   });
