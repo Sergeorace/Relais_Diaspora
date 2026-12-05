@@ -4,18 +4,38 @@ use App\Http\Controllers\Api\MissionController;
 use App\Http\Controllers\Api\OfferController;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
+use App\Http\Controllers\Api\ProviderIdentityDocumentController;
+use App\Http\Controllers\Api\ProviderValidationController;
 use App\Http\Controllers\Api\AuthController;
 use App\Http\Controllers\Api\UserController;
 use App\Http\Controllers\Api\ServiceRequestController;
 use App\Http\Controllers\Api\ReviewController;
 
-// Routes publiques : inscription et connexion
-Route::post('/register', [AuthController::class, 'register']);
-Route::post('/login', [AuthController::class, 'login']);
+// Inscription et authentification publiques
+Route::post('/register', [AuthController::class, 'register'])->middleware('throttle:3,1');
+Route::post('/verify-otp', [AuthController::class, 'verifyOtp'])->middleware('throttle:5,1');
+Route::post('/resend-otp', [AuthController::class, 'resendOtp'])->middleware('throttle:3,1');
+Route::post('/login', [AuthController::class, 'login'])->middleware('throttle:5,1');
 
 // Routes protégées par Sanctum
 Route::middleware('auth:sanctum')->group(function () {
+    // Validation des intervenants : responsable et administrateur
+    Route::prefix("providers")
+        ->middleware("permission:providers.validate")
+        ->group(function () {
+            Route::get("/pending", [ProviderValidationController::class, "index"]);
+            Route::get("/profiles/{id}", [ProviderValidationController::class, "show"]);
+            Route::put("/profiles/{id}/approve", [ProviderValidationController::class, "approve"]);
+            Route::put("/profiles/{id}/reject", [ProviderValidationController::class, "reject"]);
+        });
+
 // Création d'une mission à partir d'une offre acceptée
+    // Dépôt de la pièce d’identité par le prestataire connecté
+    Route::post("/provider/identity-document", [ProviderIdentityDocumentController::class, "upload"])->middleware("permission:services.manage");
+
+    // Consultation de la pièce d’identité par un responsable ou administrateur
+    Route::get("/providers/profiles/{id}/identity-document", [ProviderIdentityDocumentController::class, "download"])->middleware("permission:providers.validate");
+
 Route::post('/offers/{offerId}/mission', [MissionController::class, 'store'])
     ->middleware('permission:offers.view');
 
