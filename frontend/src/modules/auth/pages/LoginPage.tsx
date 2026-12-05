@@ -63,16 +63,6 @@ export function LoginPage() {
     }
   };
 
-  const quickLogin = async (role: UserRole, email: string) => {
-    setFormError(null);
-    try {
-      const user = await loginMutation.mutateAsync({ email, password: 'password123', role });
-      navigate(targetRouteForRole(user.role));
-    } catch (err) {
-      setFormError(err instanceof Error ? err.message : t('common.retry'));
-    }
-  };
-
   return (
     <div className="min-h-screen bg-[#cce5cf] dark:bg-[#0c120e]">
       <PublicHeader />
@@ -187,46 +177,6 @@ export function LoginPage() {
               {t('auth.createAccount')}
             </Link>
           </p>
-
-          <div className="border-t border-neutral-200 pt-4 dark:border-neutral-700">
-            <p className="mb-2 text-xs font-bold uppercase tracking-wide text-neutral-500">
-              {t('extra.demoSwitchRole')}
-            </p>
-            <div className="grid grid-cols-2 gap-2">
-              <Button
-                type="button"
-                size="sm"
-                variant="outline"
-                onClick={() => void quickLogin('client', 'akouvi@diaspora.example')}
-              >
-                {t('auth.roleClient')} · Akouvi
-              </Button>
-              <Button
-                type="button"
-                size="sm"
-                variant="outline"
-                onClick={() => void quickLogin('intervenant', 'koffi@relais.tg')}
-              >
-                {t('auth.roleProvider')} · K.
-              </Button>
-              <Button
-                type="button"
-                size="sm"
-                variant="outline"
-                onClick={() => void quickLogin('responsable', 'mod@relais.tg')}
-              >
-                Modération
-              </Button>
-              <Button
-                type="button"
-                size="sm"
-                variant="outline"
-                onClick={() => void quickLogin('admin', 'admin@relais.tg')}
-              >
-                Admin
-              </Button>
-            </div>
-          </div>
         </Card>
       </main>
     </div>
