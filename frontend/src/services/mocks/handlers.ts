@@ -68,24 +68,65 @@ function pushMockNotification(
   });
 }
 
+/** Identifiants de démo (README) -> compte mock correspondant. */
+const DEMO_LOGINS: Record<
+  string,
+  { password: string; accountEmail: string; role: UserRole }
+> = {
+  'akouvi.montreal@example.test': {
+    password: 'Diaspora@2026!',
+    accountEmail: 'akouvi@diaspora.example',
+    role: 'client',
+  },
+  'koffi.lome@example.test': {
+    password: 'Relais@2026!',
+    accountEmail: 'koffi@relais.tg',
+    role: 'intervenant',
+  },
+  'afi.responsable@example.test': {
+    password: 'Moderation@2026!',
+    accountEmail: 'mod@relais.tg',
+    role: 'responsable',
+  },
+  'admin@relais-diaspora.test': {
+    password: 'Admin@2026!',
+    accountEmail: 'admin@relais.tg',
+    role: 'admin',
+  },
+};
+
 export const handlers = [
   // ======================== AUTH & PROFILE ========================
   http.post('*/api/v1/auth/login', async ({ request }) => {
     const body = (await request.json().catch(() => ({}))) as {
       email?: string;
-      role?: UserRole;
+      password?: string;
     };
     const db = getMockDb();
     const email = (body.email ?? '').trim().toLowerCase();
-    let account = db.accounts.find((a) => a.email.toLowerCase() === email);
+    const password = body.password ?? '';
 
-    if (!account && body.role) {
+    const demo = DEMO_LOGINS[email];
+    let account: (typeof db.accounts)[number] | undefined;
+
+    if (demo) {
+      if (demo.password !== password) {
+        return HttpResponse.json({ message: 'Identifiants incorrects.' }, { status: 401 });
+      }
+      account =
+        db.accounts.find((a) => a.email.toLowerCase() === demo.accountEmail) ??
+        db.accounts.find(
+          (a) => a.user.role === demo.role && !a.email.startsWith('anonymized_')
+        );
+    } else {
+      // Comptes créés via l'inscription (le mock ne stocke pas leur mot de passe)
       account = db.accounts.find(
-        (a) => a.user.role === body.role && !a.email.startsWith('anonymized_')
+        (a) => a.email.toLowerCase() === email && !a.email.startsWith('anonymized_')
       );
     }
+
     if (!account) {
-      account = db.accounts.find((a) => !a.email.startsWith('anonymized_')) ?? db.accounts[0];
+      return HttpResponse.json({ message: 'Identifiants incorrects.' }, { status: 401 });
     }
 
     db.activeUserId = account.user.id;
@@ -438,23 +479,23 @@ export const handlers = [
     const milestones: MilestoneItem[] =
       targetReq.type === 'construction'
         ? [
-            {
-              id: nextMockId(),
-              title: 'Jalon 1 · Approvisionnement',
-              sequence_order: 1,
-              amount_xof: Math.round(targetOffer.amount_xof * 0.4),
-              status: 'funded',
-              proof_urls: [],
-            },
-            {
-              id: nextMockId(),
-              title: 'Jalon 2 · Réalisation',
-              sequence_order: 2,
-              amount_xof: Math.round(targetOffer.amount_xof * 0.6),
-              status: 'pending',
-              proof_urls: [],
-            },
-          ]
+          {
+            id: nextMockId(),
+            title: 'Jalon 1 · Approvisionnement',
+            sequence_order: 1,
+            amount_xof: Math.round(targetOffer.amount_xof * 0.4),
+            status: 'funded',
+            proof_urls: [],
+          },
+          {
+            id: nextMockId(),
+            title: 'Jalon 2 · Réalisation',
+            sequence_order: 2,
+            amount_xof: Math.round(targetOffer.amount_xof * 0.6),
+            status: 'pending',
+            proof_urls: [],
+          },
+        ]
         : [];
 
     const viewer = getActiveUser();
