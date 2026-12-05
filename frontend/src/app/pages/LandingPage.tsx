@@ -25,6 +25,7 @@ export function LandingPage() {
   const loginMutation = useLoginMutation();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [formError, setFormError] = useState<string | null>(null);
 
   const missionTypes = [
     { icon: ShoppingBag, labelKey: 'requests.catCourse', descKey: 'extra.step1Desc' },
@@ -48,10 +49,19 @@ export function LandingPage() {
 
   const handleQuickSignIn = async (e: React.FormEvent) => {
     e.preventDefault();
-    const user = await loginMutation.mutateAsync({ email, password });
-    navigate(
-      user.role === 'admin' ? '/admin' : user.role === 'responsable' ? '/moderation' : '/dashboard'
-    );
+    setFormError(null);
+    try {
+      const user = await loginMutation.mutateAsync({ email, password });
+      navigate(
+        user.role === 'admin'
+          ? '/admin'
+          : user.role === 'responsable'
+            ? '/moderation'
+            : '/dashboard'
+      );
+    } catch (err) {
+      setFormError(err instanceof Error ? err.message : t('common.retry'));
+    }
   };
 
   return (
@@ -199,6 +209,14 @@ export function LandingPage() {
 
         <Card className="lg:col-span-6">
           <form onSubmit={handleQuickSignIn} className="space-y-4">
+            {formError && (
+              <div
+                role="alert"
+                className="rounded-xl bg-red-100 px-3.5 py-2.5 text-xs font-semibold text-red-900"
+              >
+                {formError}
+              </div>
+            )}
             <Input
               type="email"
               label={t('auth.emailLabel')}
