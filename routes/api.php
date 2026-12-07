@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\Api\CallController;
 use App\Http\Controllers\Api\CourseReceiptController;
 use App\Http\Controllers\Api\HouseReportController;
 use App\Http\Controllers\Api\MessageController;
@@ -140,6 +141,13 @@ Route::middleware('auth:sanctum')->group(function () {
 
     Route::get('/missions/{missionId}/messages', [MessageController::class, 'index'])
         ->middleware('permission:messages.send');
+
+    // Jeton d'accès à l'appel audio de la mission (LiveKit)
+    Route::post('/missions/{missionId}/call/token', [CallController::class, 'token'])
+        ->middleware([
+            'permission:messages.send',
+            'throttle:10,1',
+        ]);
 
     // Liste des demandes ouvertes pour les candidatures des prestataires
     Route::get('/requests/open', [ServiceRequestController::class, 'open'])
