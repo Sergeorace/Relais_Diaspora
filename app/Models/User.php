@@ -79,4 +79,9 @@ class User extends Authenticatable
     {
         return $this->hasOne(UserOtp::class);
     }
+
+    public function pushSubscriptions(): HasMany
+    {
+        return $this->hasMany(PushSubscription::class);
+    }
 }

@@ -14,6 +14,7 @@ use App\Http\Controllers\Api\MissionHandoverController;
 use App\Http\Controllers\Api\OfferController;
 use App\Http\Controllers\Api\PaymentController;
 use App\Http\Controllers\Api\ProviderValidationController;
+use App\Http\Controllers\Api\PushSubscriptionController;
 use App\Http\Controllers\Api\ReviewController;
 use App\Http\Controllers\Api\ServiceRequestController;
 use Illuminate\Http\Request;
@@ -235,6 +236,13 @@ Route::middleware('auth:sanctum')->group(function () {
     // Création d'une demande
     Route::post('/requests', [ServiceRequestController::class, 'store'])
         ->middleware('permission:requests.create');
+
+    // Abonnements Web Push de l'utilisateur
+    Route::post('/push-subscriptions', [PushSubscriptionController::class, 'store']);
+
+    Route::get('/push-subscriptions', [PushSubscriptionController::class, 'index']);
+
+    Route::delete('/push-subscriptions/{id}', [PushSubscriptionController::class, 'destroy']);
 
     // Informations de l'utilisateur connecté
     Route::get('/user', function (Request $request) {
