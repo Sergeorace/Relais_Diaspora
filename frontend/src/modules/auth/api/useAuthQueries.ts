@@ -77,15 +77,19 @@ export function useRegisterMutation() {
   });
 }
 
+/** Un simple code (inscription) ou un code accompagné de l'e-mail (connexion par OTP). */
+type VerifyOtpInput = string | { code: string; email?: string };
+
 export function useVerifyOtpMutation() {
   const setCurrentUser = useAppStore((s) => s.setCurrentUser);
   const queryClient = useQueryClient();
 
   return useMutation({
-    mutationFn: async (code: string) => {
+    mutationFn: async (input: VerifyOtpInput) => {
+      const payload = typeof input === 'string' ? { code: input } : input;
       const res = await apiRequest<AuthResponse>('/auth/verify-otp', {
         method: 'POST',
-        body: JSON.stringify({ code }),
+        body: JSON.stringify(payload),
       });
       if (res.access_token || res.token) {
         setAccessToken(res.access_token ?? res.token ?? null);

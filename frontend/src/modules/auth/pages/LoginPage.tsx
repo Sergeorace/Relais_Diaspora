@@ -23,6 +23,7 @@ export function LoginPage() {
   const navigate = useNavigate();
   const [showPwd, setShowPwd] = useState(false);
   const [otpMode, setOtpMode] = useState(false);
+  const [otpEmail, setOtpEmail] = useState('');
   const [otpCode, setOtpCode] = useState('');
   const [formError, setFormError] = useState<string | null>(null);
 
@@ -32,6 +33,7 @@ export function LoginPage() {
   const {
     register,
     handleSubmit,
+    getValues,
     formState: { errors },
   } = useForm<LoginFormValues>({
     resolver: zodResolver(loginSchema),
@@ -41,6 +43,15 @@ export function LoginPage() {
       rememberMe: true,
     },
   });
+
+  const toggleOtpMode = () => {
+    setFormError(null);
+    if (!otpMode) {
+      // On reprend l'e-mail déjà saisi dans le formulaire de connexion
+      setOtpEmail(getValues('email') ?? '');
+    }
+    setOtpMode((v) => !v);
+  };
 
   const onSubmit = async (values: LoginFormValues) => {
     setFormError(null);
@@ -56,7 +67,7 @@ export function LoginPage() {
     e.preventDefault();
     setFormError(null);
     try {
-      const user = await otpMutation.mutateAsync(otpCode);
+      const user = await otpMutation.mutateAsync({ code: otpCode, email: otpEmail.trim() });
       navigate(targetRouteForRole(user.role));
     } catch (err) {
       setFormError(err instanceof Error ? err.message : t('common.retry'));
@@ -138,6 +149,13 @@ export function LoginPage() {
           ) : (
             <form onSubmit={handleOtpSubmit} className="space-y-4">
               <Input
+                type="email"
+                label={t('auth.emailLabel')}
+                placeholder={t('auth.emailPlaceholder')}
+                value={otpEmail}
+                onChange={(e) => setOtpEmail(e.target.value)}
+              />
+              <Input
                 label={t('auth.otpTitle')}
                 hint={t('auth.otpSub')}
                 value={otpCode}
@@ -145,7 +163,7 @@ export function LoginPage() {
                 maxLength={6}
               />
               <div className="flex gap-2">
-                <Button type="button" variant="outline" onClick={() => setOtpMode(false)}>
+                <Button type="button" variant="outline" onClick={toggleOtpMode}>
                   {t('common.back')}
                 </Button>
                 <Button type="submit" className="flex-1" loading={otpMutation.isPending}>
@@ -161,12 +179,7 @@ export function LoginPage() {
             <div className="grow border-t border-neutral-200 dark:border-neutral-700" />
           </div>
 
-          <Button
-            type="button"
-            variant="outline"
-            className="w-full"
-            onClick={() => setOtpMode((v) => !v)}
-          >
+          <Button type="button" variant="outline" className="w-full" onClick={toggleOtpMode}>
             <KeyRound className="h-4 w-4" />
             {t('auth.receiveOtp')}
           </Button>
