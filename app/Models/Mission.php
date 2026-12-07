@@ -110,4 +110,12 @@ class Mission extends Model
     {
         return $this->hasMany(Message::class);
     }
+
+    /**
+     * Paiements (séquestre) rattachés à la mission.
+     */
+    public function payments(): HasMany
+    {
+        return $this->hasMany(Payment::class);
+    }
 }

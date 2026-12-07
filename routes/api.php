@@ -10,6 +10,7 @@ use App\Http\Controllers\Api\AuthController;
 use App\Http\Controllers\Api\MissionController;
 use App\Http\Controllers\Api\MissionHandoverController;
 use App\Http\Controllers\Api\OfferController;
+use App\Http\Controllers\Api\PaymentController;
 use App\Http\Controllers\Api\ProviderValidationController;
 use App\Http\Controllers\Api\ReviewController;
 use App\Http\Controllers\Api\ServiceRequestController;
@@ -141,6 +142,17 @@ Route::middleware('auth:sanctum')->group(function () {
 
     Route::get('/missions/{missionId}/messages', [MessageController::class, 'index'])
         ->middleware('permission:messages.send');
+
+    // Paiement séquestré d'une mission (simulation)
+    Route::post('/missions/{missionId}/payments', [PaymentController::class, 'store'])
+        ->middleware('permission:payments.create');
+
+    Route::get('/missions/{missionId}/payments', [PaymentController::class, 'indexForMission'])
+        ->middleware('permission:payments.view');
+
+    // Paiements de l'utilisateur connecté
+    Route::get('/payments', [PaymentController::class, 'index'])
+        ->middleware('permission:payments.view');
 
     // Jeton d'accès à l'appel audio de la mission (LiveKit)
     Route::post('/missions/{missionId}/call/token', [CallController::class, 'token'])

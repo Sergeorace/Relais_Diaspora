@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use App\Models\Offer;
 use App\Models\Mission;
+use App\Models\Payment;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
@@ -170,6 +171,13 @@ class MissionController extends Controller
                 'status' => 'annulee',
             ]);
 
+            $mission->payments()
+                ->where('status', Payment::STATUS_SEQUESTRE)
+                ->update([
+                    'status' => Payment::STATUS_REMBOURSE,
+                    'refunded_at' => now(),
+                ]);
+
             return $mission;
         });
 
@@ -213,6 +221,13 @@ class MissionController extends Controller
             $mission->serviceRequest()->update([
                 'status' => 'terminee',
             ]);
+
+            $mission->payments()
+                ->where('status', Payment::STATUS_SEQUESTRE)
+                ->update([
+                    'status' => Payment::STATUS_LIBERE,
+                    'released_at' => now(),
+                ]);
 
             return $mission->fresh();
         });
