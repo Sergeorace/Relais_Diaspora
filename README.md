@@ -82,8 +82,9 @@ python contact_classifier.py --eval   # rappel / précision du corpus
 
 ## Documentation API
 
-Voir [`docs/API.md`](docs/API.md) pour la liste complète des endpoints,
-les permissions et le cycle de paiement.
+- [`docs/API.md`](docs/API.md) : endpoints, permissions, cycle de paiement
+- [`docs/openapi.yaml`](docs/openapi.yaml) : contrat OpenAPI 3.0
+  (importable dans Swagger UI, Postman, Insomnia…)
 
 ## Points restants
 
