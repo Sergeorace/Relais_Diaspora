@@ -35,5 +35,7 @@
         <env name="LIVEKIT_URL" value="ws://localhost:7880"/>
         <env name="LIVEKIT_API_KEY" value="test-api-key"/>
         <env name="LIVEKIT_API_SECRET" value="test-livekit-api-secret-0123456789abcdef"/>
+        <env name="PSP_WEBHOOK_SECRET" value="test-psp-webhook-secret-0123456789abcdef"/>
+        <env name="PAYMENT_SIMULATOR_SCENARIO" value="success"/>
     </php>
 </phpunit>

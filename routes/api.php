@@ -13,6 +13,7 @@ use App\Http\Controllers\Api\MissionController;
 use App\Http\Controllers\Api\MissionHandoverController;
 use App\Http\Controllers\Api\OfferController;
 use App\Http\Controllers\Api\PaymentController;
+use App\Http\Controllers\Api\PaymentWebhookController;
 use App\Http\Controllers\Api\ProviderValidationController;
 use App\Http\Controllers\Api\PushSubscriptionController;
 use App\Http\Controllers\Api\ReviewController;
@@ -32,6 +33,10 @@ Route::post('/resend-otp', [AuthController::class, 'resendOtp'])
 
 Route::post('/login', [AuthController::class, 'login'])
     ->middleware('throttle:5,1');
+
+// Notification signée du prestataire de paiement simulé (HMAC + timestamp)
+Route::post('/webhooks/psp', [PaymentWebhookController::class, 'store'])
+    ->middleware('throttle:60,1');
 
 // Routes protégées par Sanctum
 Route::middleware('auth:sanctum')->group(function () {
@@ -156,6 +161,26 @@ Route::middleware('auth:sanctum')->group(function () {
     // Paiements de l'utilisateur connecté
     Route::get('/payments', [PaymentController::class, 'index'])
         ->middleware('permission:payments.view');
+
+    // Détail d'un paiement et son journal des écritures
+    Route::get('/payments/{id}', [PaymentController::class, 'show'])
+        ->middleware('permission:payments.view');
+
+    // Cycle de paiement (CDC 04B)
+    Route::post('/payments/{id}/request-confirmation', [PaymentController::class, 'requestConfirmation'])
+        ->middleware('permission:payments.view');
+
+    Route::post('/payments/{id}/confirm-receipt', [PaymentController::class, 'confirmReceipt'])
+        ->middleware([
+            'permission:payments.view',
+            'throttle:10,1',
+        ]);
+
+    Route::post('/payments/{id}/dispute', [PaymentController::class, 'dispute'])
+        ->middleware('permission:payments.view');
+
+    Route::post('/payments/{id}/resolve-dispute', [PaymentController::class, 'resolveDispute'])
+        ->middleware('permission:disputes.manage');
 
     // Alertes pour le responsable
     Route::get('/alerts', [AlertController::class, 'index'])

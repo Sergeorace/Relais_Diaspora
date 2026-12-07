@@ -182,23 +182,44 @@ class PaymentTest extends TestCase
             ->assertJsonPath('data.total', 1);
     }
 
-    public function test_confirming_mission_releases_escrow(): void
+    public function test_payment_closes_via_provider_otp_after_handover(): void
     {
-        [$client, , $mission] = $this->createMission('livree');
-
-        $mission->update(['handover_code_used_at' => now()]);
+        [$client, $provider, $mission] = $this->createMission('attente_confirmation');
+        $mission->update(['proof_path' => 'proofs/test.jpg']);
 
         Sanctum::actingAs($client);
         $this->postJson("/api/missions/{$mission->id}/payments")->assertCreated();
 
-        $this->putJson("/api/missions/{$mission->id}/confirm")->assertOk();
+        $handoverCode = $this->postJson("/api/missions/{$mission->id}/handover-code")
+            ->assertOk()
+            ->json('data.code');
 
-        $this->assertDatabaseHas('payments', [
-            'mission_id' => $mission->id,
-            'status' => 'libere',
-        ]);
+        Sanctum::actingAs($provider);
+        $this->postJson("/api/missions/{$mission->id}/verify-handover", [
+            'code' => $handoverCode,
+        ])->assertOk();
 
-        $payment = Payment::first();
+        $payment = Payment::firstOrFail();
+        $this->assertSame('versement_envoye', $payment->status);
+
+        $response = $this->postJson("/api/payments/{$payment->id}/request-confirmation")
+            ->assertOk();
+
+        $otp = $response->json('data.confirmation_code');
+        $this->assertSame('attente_confirmation', $payment->fresh()->status);
+
+        $wrongCode = str_pad((string) (((int) $otp + 1) % 1000000), 6, '0', STR_PAD_LEFT);
+        $this->postJson("/api/payments/{$payment->id}/confirm-receipt", [
+            'code' => $wrongCode,
+        ])->assertUnprocessable();
+
+        $this->postJson("/api/payments/{$payment->id}/confirm-receipt", [
+            'code' => $otp,
+        ])->assertOk();
+
+        $payment->refresh();
+        $this->assertSame('cloture', $payment->status);
+        $this->assertSame('RCPT-'.$payment->reference, $payment->receipt_reference);
         $this->assertNotNull($payment->released_at);
     }
 

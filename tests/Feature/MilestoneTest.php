@@ -174,11 +174,10 @@ class MilestoneTest extends TestCase
         ])->assertConflict();
     }
 
-    public function test_confirming_mission_releases_all_escrowed_milestones(): void
+    public function test_handover_sends_all_escrowed_milestones(): void
     {
-        [$client, , $mission] = $this->createMission('livree', 30000);
-
-        $mission->update(['handover_code_used_at' => now()]);
+        [$client, $provider, $mission] = $this->createMission('attente_confirmation', 30000);
+        $mission->update(['proof_path' => 'proofs/test.jpg']);
 
         Sanctum::actingAs($client);
 
@@ -189,10 +188,30 @@ class MilestoneTest extends TestCase
             ])->assertCreated();
         }
 
-        $this->putJson("/api/missions/{$mission->id}/confirm")->assertOk();
+        $handoverCode = $this->postJson("/api/missions/{$mission->id}/handover-code")
+            ->assertOk()
+            ->json('data.code');
+
+        Sanctum::actingAs($provider);
+        $this->postJson("/api/missions/{$mission->id}/verify-handover", [
+            'code' => $handoverCode,
+        ])->assertOk();
 
         $this->assertSame(0, Payment::where('status', 'sequestre')->count());
-        $this->assertSame(2, Payment::where('status', 'libere')->count());
+        $this->assertSame(2, Payment::where('status', 'versement_envoye')->count());
+
+        // Chaque jalon se clôture via son propre code OTP.
+        foreach (Payment::all() as $payment) {
+            $otp = $this->postJson("/api/payments/{$payment->id}/request-confirmation")
+                ->assertOk()
+                ->json('data.confirmation_code');
+
+            $this->postJson("/api/payments/{$payment->id}/confirm-receipt", [
+                'code' => $otp,
+            ])->assertOk();
+        }
+
+        $this->assertSame(2, Payment::where('status', 'cloture')->count());
     }
 
     public function test_participants_can_view_mission_review(): void

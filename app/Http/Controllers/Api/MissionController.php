@@ -6,11 +6,16 @@ use App\Http\Controllers\Controller;
 use App\Models\Offer;
 use App\Models\Mission;
 use App\Models\Payment;
+use App\Services\PaymentStateMachine;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
 class MissionController extends Controller
 {
+    public function __construct(
+        private readonly PaymentStateMachine $paymentStateMachine
+    ) {}
+
     public function store(Request $request, int $offerId)
     {
         $mission = DB::transaction(function () use ($request, $offerId) {
@@ -171,12 +176,23 @@ class MissionController extends Controller
                 'status' => 'annulee',
             ]);
 
+            // Remboursement des fonds via la machine à états
+            // (initie / attente_fonds / sequestre → rembourse).
             $mission->payments()
-                ->where('status', Payment::STATUS_SEQUESTRE)
-                ->update([
-                    'status' => Payment::STATUS_REMBOURSE,
-                    'refunded_at' => now(),
-                ]);
+                ->whereIn('status', [
+                    Payment::STATUS_INITIE,
+                    Payment::STATUS_ATTENTE_FONDS,
+                    Payment::STATUS_SEQUESTRE,
+                ])
+                ->get()
+                ->each(function (Payment $payment) use ($user) {
+                    $this->paymentStateMachine->transition(
+                        $payment,
+                        Payment::STATUS_REMBOURSE,
+                        'mission_cancelled',
+                        $user
+                    );
+                });
 
             return $mission;
         });
@@ -222,12 +238,8 @@ class MissionController extends Controller
                 'status' => 'terminee',
             ]);
 
-            $mission->payments()
-                ->where('status', Payment::STATUS_SEQUESTRE)
-                ->update([
-                    'status' => Payment::STATUS_LIBERE,
-                    'released_at' => now(),
-                ]);
+            // Le paiement n'est pas clôturé ici : il suit son propre
+            // cycle (versement → confirmation OTP du bénéficiaire).
 
             return $mission->fresh();
         });

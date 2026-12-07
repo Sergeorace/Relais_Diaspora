@@ -4,6 +4,8 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Models\Mission;
+use App\Models\Payment;
+use App\Services\PaymentSimulator;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
@@ -11,6 +13,10 @@ use Illuminate\Support\Facades\Storage;
 
 class MissionHandoverController extends Controller
 {
+    public function __construct(
+        private readonly PaymentSimulator $paymentSimulator
+    ) {}
+
     /**
      * Dépôt de la preuve par le prestataire.
      */
@@ -229,6 +235,15 @@ class MissionHandoverController extends Controller
             $mission->serviceRequest()->update([
                 'status' => 'livree',
             ]);
+
+            // Le client a validé la remise : les fonds séquestrés
+            // passent en "versement envoyé" (cycle paiement CDC 04B).
+            $mission->payments()
+                ->where('status', Payment::STATUS_SEQUESTRE)
+                ->get()
+                ->each(function (Payment $payment) {
+                    $this->paymentSimulator->sendPayout($payment);
+                });
 
             return ['success' => true];
         });
