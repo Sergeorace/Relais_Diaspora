@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Api;
 
+use App\Http\Controllers\Api\Concerns\GuardsContacts;
 use App\Http\Controllers\Controller;
 use App\Models\HouseReport;
 use App\Models\Mission;
@@ -12,6 +13,8 @@ use Illuminate\Support\Facades\Storage;
 
 class HouseReportController extends Controller
 {
+    use GuardsContacts;
+
     /**
      * Dépôt d'un rapport photo par le gardien pendant la mission.
      */
@@ -27,10 +30,25 @@ class HouseReportController extends Controller
             'note' => ['nullable', 'string', 'max:1000'],
         ]);
 
+        $scan = $this->scanContacts(
+            $request->user(),
+            array_filter(['note' => $validated['note'] ?? null], 'is_string')
+        );
+
+        if ($scan['restricted']) {
+            return $this->contactRestrictionResponse(
+                $request->user(),
+                'house_report',
+                null,
+                $missionId
+            );
+        }
+
         $report = DB::transaction(function () use (
             $request,
             $missionId,
-            $validated
+            $validated,
+            $scan
         ) {
             $mission = Mission::with('serviceRequest')
                 ->whereKey($missionId)
@@ -63,11 +81,20 @@ class HouseReportController extends Controller
             }
 
             return $mission->houseReports()->create([
-                'note' => $validated['note'] ?? null,
+                'note' => $scan['masked']['note']
+                    ?? ($validated['note'] ?? null),
                 'photo_path' => $path,
                 'photo_original_name' => $file->getClientOriginalName(),
             ]);
         });
+
+        $this->recordContactFindings(
+            $request->user(),
+            'house_report',
+            $report->id,
+            $scan['detections'],
+            $missionId
+        );
 
         return response()->json([
             'message' => 'Rapport photo enregistré avec succès.',

@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Api;
 
+use App\Http\Controllers\Api\Concerns\GuardsContacts;
 use App\Http\Controllers\Controller;
 use App\Models\Mission;
 use App\Models\ServiceRequest;
@@ -10,6 +11,8 @@ use Illuminate\Support\Facades\DB;
 
 class MissionReportController extends Controller
 {
+    use GuardsContacts;
+
     /**
      * Dépôt du compte rendu par le prestataire de la mission.
      */
@@ -18,6 +21,22 @@ class MissionReportController extends Controller
         $validated = $request->validate([
             'report' => ['required', 'string', 'min:10', 'max:5000'],
         ]);
+
+        $scan = $this->scanContacts($request->user(), [
+            'report' => $validated['report'],
+        ]);
+
+        if ($scan['restricted']) {
+            return $this->contactRestrictionResponse(
+                $request->user(),
+                'mission_report',
+                $missionId,
+                $missionId
+            );
+        }
+
+        $validated['report'] = $scan['masked']['report']
+            ?? $validated['report'];
 
         $mission = DB::transaction(function () use (
             $request,
@@ -47,6 +66,14 @@ class MissionReportController extends Controller
 
             return $mission;
         });
+
+        $this->recordContactFindings(
+            $request->user(),
+            'mission_report',
+            $mission->id,
+            $scan['detections'],
+            $mission->id
+        );
 
         return response()->json([
             'message' => 'Compte rendu enregistré avec succès.',

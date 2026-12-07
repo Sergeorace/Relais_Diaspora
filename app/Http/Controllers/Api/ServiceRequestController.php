@@ -2,13 +2,17 @@
 
 namespace App\Http\Controllers\Api;
 
+use App\Http\Controllers\Api\Concerns\GuardsContacts;
 use App\Http\Controllers\Controller;
 use App\Models\ServiceRequest;
 use Illuminate\Http\Request;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
 
 class ServiceRequestController extends Controller
 {
+    use GuardsContacts;
+
     /**
      * Champs propres à chaque type de demande.
      */
@@ -117,6 +121,42 @@ class ServiceRequestController extends Controller
     }
 
     /**
+     * Champs texte saisis par l'utilisateur, y compris les articles.
+     */
+    private function contactFields(array $validated): array
+    {
+        $fields = [];
+
+        foreach (['title', 'description'] as $key) {
+            if (isset($validated[$key]) && is_string($validated[$key])) {
+                $fields[$key] = $validated[$key];
+            }
+        }
+
+        foreach (($validated['items'] ?? []) as $index => $item) {
+            if (isset($item['name'])) {
+                $fields["items.$index.name"] = $item['name'];
+            }
+
+            if (!empty($item['details'])) {
+                $fields["items.$index.details"] = $item['details'];
+            }
+        }
+
+        return $fields;
+    }
+
+    /**
+     * Appliquer les masquages issus de la détection de contacts.
+     */
+    private function applyMaskedFields(array &$validated, array $masked): void
+    {
+        foreach ($masked as $key => $value) {
+            Arr::set($validated, $key, $value);
+        }
+    }
+
+    /**
      * Supprimer une demande.
      */
     public function destroy(Request $request, int $id)
@@ -174,6 +214,21 @@ class ServiceRequestController extends Controller
         ] + $this->typeRules($serviceRequest->type, false)
             + $this->prohibitedRulesFor($serviceRequest->type));
 
+        $scan = $this->scanContacts(
+            $request->user(),
+            $this->contactFields($validated)
+        );
+
+        if ($scan['restricted']) {
+            return $this->contactRestrictionResponse(
+                $request->user(),
+                'request',
+                $serviceRequest->id
+            );
+        }
+
+        $this->applyMaskedFields($validated, $scan['masked']);
+
         if ($serviceRequest->isMaison()) {
             $start = $validated['house_period_start']
                 ?? $serviceRequest->house_period_start?->toDateString();
@@ -198,6 +253,13 @@ class ServiceRequestController extends Controller
                 $this->syncItems($serviceRequest, $items);
             }
         });
+
+        $this->recordContactFindings(
+            $request->user(),
+            'request',
+            $serviceRequest->id,
+            $scan['detections']
+        );
 
         return response()->json([
             'message' => 'Demande modifiée avec succès.',
@@ -239,6 +301,20 @@ class ServiceRequestController extends Controller
             is_string($type) ? $type : ''
         ));
 
+        $scan = $this->scanContacts(
+            $request->user(),
+            $this->contactFields($validated)
+        );
+
+        if ($scan['restricted']) {
+            return $this->contactRestrictionResponse(
+                $request->user(),
+                'request'
+            );
+        }
+
+        $this->applyMaskedFields($validated, $scan['masked']);
+
         if (
             $type === ServiceRequest::TYPE_MAISON &&
             !$this->housePeriodIsValid(
@@ -266,6 +342,13 @@ class ServiceRequestController extends Controller
 
             return $serviceRequest;
         });
+
+        $this->recordContactFindings(
+            $request->user(),
+            'request',
+            $serviceRequest->id,
+            $scan['detections']
+        );
 
         return response()->json([
             'message' => 'Demande créée avec succès.',

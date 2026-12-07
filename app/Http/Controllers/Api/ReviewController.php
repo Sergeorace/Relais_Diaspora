@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Api;
 
+use App\Http\Controllers\Api\Concerns\GuardsContacts;
 use App\Http\Controllers\Controller;
 use App\Models\Mission;
 use App\Models\Review;
@@ -10,6 +11,8 @@ use Illuminate\Support\Facades\DB;
 
 class ReviewController extends Controller
 {
+    use GuardsContacts;
+
     public function store(Request $request, int $missionId)
     {
         $validated = $request->validate([
@@ -17,7 +20,21 @@ class ReviewController extends Controller
             'comment' => ['nullable', 'string', 'max:2000'],
         ]);
 
-        $review = DB::transaction(function () use ($request, $missionId, $validated) {
+        $scan = $this->scanContacts(
+            $request->user(),
+            array_filter(['comment' => $validated['comment'] ?? null], 'is_string')
+        );
+
+        if ($scan['restricted']) {
+            return $this->contactRestrictionResponse(
+                $request->user(),
+                'review',
+                null,
+                $missionId
+            );
+        }
+
+        $review = DB::transaction(function () use ($request, $missionId, $validated, $scan) {
 
             $mission = Mission::with('serviceRequest')
                 ->whereKey($missionId)
@@ -45,9 +62,18 @@ class ReviewController extends Controller
                 'client_id' => $request->user()->id,
                 'provider_id' => $mission->provider_id,
                 'rating' => $validated['rating'],
-                'comment' => $validated['comment'] ?? null,
+                'comment' => $scan['masked']['comment']
+                    ?? ($validated['comment'] ?? null),
             ]);
         });
+
+        $this->recordContactFindings(
+            $request->user(),
+            'review',
+            $review->id,
+            $scan['detections'],
+            $missionId
+        );
 
         return response()->json([
             'message' => 'Avis publié avec succès.',

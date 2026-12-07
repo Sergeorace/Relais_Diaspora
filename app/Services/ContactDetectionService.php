@@ -1,0 +1,310 @@
+<?php
+
+namespace App\Services;
+
+use App\Models\Alert;
+use App\Models\ContactDetection;
+use App\Models\User;
+
+class ContactDetectionService
+{
+    private const MASK = '•••';
+
+    private const WEIGHTS = [
+        'telephone' => 40,
+        'telephone_epelle' => 40,
+        'email' => 20,
+        'lien' => 20,
+        'reseau_social' => 30,
+        'demande_contact' => 30,
+        'contournement' => 30,
+    ];
+
+    private const RECIDIVISM_THRESHOLD = 3;
+
+    private const RECIDIVISM_WINDOW_DAYS = 7;
+
+    /**
+     * Analyser un texte : détecter les coordonnées, les demandes de
+     * contact et les tentatives de contournement, puis masquer les
+     * passages concernés. Retourne les détections, le texte masqué
+     * et le score global.
+     */
+    public function analyze(string $text): array
+    {
+        $detections = [];
+        $masked = $text;
+
+        $masked = $this->scan(
+            '/[\w.+-]+@[\w-]+\.[A-Za-z]{2,}/u',
+            $masked,
+            'email',
+            $detections
+        );
+
+        $masked = $this->scan(
+            '/(?:https?:\/\/|www\.)[^\s]+|(?<![\w@])[\w-]+\.(?:com|net|org|io|co|fr|tg|ml|ga|cf|gq|info|biz)\b/iu',
+            $masked,
+            'lien',
+            $detections
+        );
+
+        foreach ($this->contactRequestPatterns() as $pattern) {
+            $masked = $this->scan(
+                $pattern,
+                $masked,
+                'demande_contact',
+                $detections
+            );
+        }
+
+        $masked = $this->scan(
+            '/\b(?:hors de l\'appli|en dehors de l\'appli|hors de la plateforme|en dehors de la plateforme|contourn\w*)\b/iu',
+            $masked,
+            'contournement',
+            $detections
+        );
+
+        $masked = $this->scan(
+            '/\b(?:whats\s*app|whatsapp|telegram|insta(?:gram)?|snapchat|tiktok|facebook|messenger|signal|imo|viber)\b|(?<![\w@])@[\w.]{3,}/iu',
+            $masked,
+            'reseau_social',
+            $detections
+        );
+
+        $masked = $this->scanPhone($masked, $detections);
+        $masked = $this->scanSpelledPhone($masked, $detections);
+
+        return [
+            'detections' => $detections,
+            'masked' => $masked,
+            'score' => array_sum(array_column($detections, 'score')),
+        ];
+    }
+
+    /**
+     * Analyser plusieurs champs texte. Retourne les champs masqués,
+     * les détections par champ et le drapeau de restriction.
+     */
+    public function scanFields(User $user, array $fields): array
+    {
+        $detections = [];
+        $masked = [];
+        $hasFindings = false;
+
+        foreach ($fields as $key => $value) {
+            if (!is_string($value) || trim($value) === '') {
+                continue;
+            }
+
+            $analysis = $this->analyze($value);
+
+            if ($analysis['detections'] === []) {
+                continue;
+            }
+
+            $hasFindings = true;
+            $detections[$key] = $analysis['detections'];
+            $masked[$key] = $analysis['masked'];
+        }
+
+        return [
+            'detections' => $detections,
+            'masked' => $masked,
+            'restricted' => $hasFindings && $this->isRestricted($user),
+        ];
+    }
+
+    /**
+     * Un utilisateur est restreint après 3 détections sur 7 jours.
+     */
+    public function isRestricted(User $user): bool
+    {
+        return ContactDetection::where('user_id', $user->id)
+            ->where('created_at', '>=', now()->subDays(self::RECIDIVISM_WINDOW_DAYS))
+            ->count() >= self::RECIDIVISM_THRESHOLD;
+    }
+
+    /**
+     * Journaliser une détection et créer l'alerte responsable.
+     */
+    public function record(
+        User $user,
+        string $context,
+        ?int $contextId,
+        array $detections,
+        ?int $missionId = null
+    ): void {
+        ContactDetection::create([
+            'user_id' => $user->id,
+            'context' => $context,
+            'context_id' => $contextId,
+            'detections' => $detections,
+            'action' => 'masque',
+        ]);
+
+        Alert::create([
+            'type' => Alert::TYPE_CONTACT_DETECTE,
+            'user_id' => $user->id,
+            'mission_id' => $missionId,
+            'status' => Alert::STATUS_OUVERTE,
+            'details' => [
+                'context' => $context,
+                'context_id' => $contextId,
+                'detections' => $detections,
+            ],
+        ]);
+    }
+
+    /**
+     * Alerter le responsable qu'un compte restreint tente à nouveau
+     * de partager des coordonnées.
+     */
+    public function alertRestriction(
+        User $user,
+        string $context,
+        ?int $contextId = null,
+        ?int $missionId = null
+    ): void {
+        Alert::create([
+            'type' => Alert::TYPE_RESTRICTION_CONTACTS,
+            'user_id' => $user->id,
+            'mission_id' => $missionId,
+            'status' => Alert::STATUS_OUVERTE,
+            'details' => [
+                'context' => $context,
+                'context_id' => $contextId,
+            ],
+        ]);
+    }
+
+    /**
+     * Masquer toutes les occurrences correspondant à un motif et
+     * journaliser chaque détection.
+     */
+    private function scan(
+        string $pattern,
+        string $text,
+        string $type,
+        array &$detections
+    ): string {
+        return preg_replace_callback(
+            $pattern,
+            function (array $match) use ($type, &$detections) {
+                $detections[] = [
+                    'type' => $type,
+                    'match' => mb_strlen($match[0]) > 80
+                        ? mb_substr($match[0], 0, 80)
+                        : $match[0],
+                    'score' => self::WEIGHTS[$type],
+                ];
+
+                return self::MASK;
+            },
+            $text
+        ) ?? $text;
+    }
+
+    /**
+     * Détecter les numéros de téléphone (chiffres, séparateurs,
+     * obfuscation leetspeak type "9O.l2.34.56").
+     */
+    private function scanPhone(string $text, array &$detections): string
+    {
+        $pattern = '/(?<![\p{L}\p{N}])(?:\+?\d|\()[\d\s.\-()\/oOlIsSzZbB|]{5,}\d/iu';
+
+        return preg_replace_callback(
+            $pattern,
+            function (array $match) use (&$detections) {
+                $raw = $match[0];
+
+                if ($this->looksLikeDateOrTime($raw)) {
+                    return $raw;
+                }
+
+                $leet = strtr($raw, [
+                    'o' => '0', 'O' => '0',
+                    'l' => '1', 'I' => '1', '|' => '1',
+                    's' => '5', 'S' => '5',
+                    'z' => '2', 'Z' => '2',
+                    'b' => '8', 'B' => '8',
+                ]);
+
+                $digitCount = strlen((string) preg_replace('/\D/', '', $leet));
+
+                if ($digitCount < 8 || $digitCount > 15) {
+                    return $raw;
+                }
+
+                $detections[] = [
+                    'type' => 'telephone',
+                    'match' => mb_strlen($raw) > 80
+                        ? mb_substr($raw, 0, 80)
+                        : $raw,
+                    'score' => self::WEIGHTS['telephone'],
+                ];
+
+                return self::MASK;
+            },
+            $text
+        ) ?? $text;
+    }
+
+    /**
+     * Détecter les numéros épelés ("neuf zéro un deux ...").
+     */
+    private function scanSpelledPhone(string $text, array &$detections): string
+    {
+        $word = '(?:z[ée]ro|un|deux|trois|quatre|cinq|six|sept|huit|neuf)';
+        $separator = '(?:[\s,;.\-]+| et )';
+
+        $pattern = '/(?<![\p{L}\p{N}])' . $word
+            . '(?:' . $separator . $word . '){7,}'
+            . '(?![\p{L}\p{N}])/iu';
+
+        return preg_replace_callback(
+            $pattern,
+            function (array $match) use (&$detections) {
+                $detections[] = [
+                    'type' => 'telephone_epelle',
+                    'match' => mb_strlen($match[0]) > 80
+                        ? mb_substr($match[0], 0, 80)
+                        : $match[0],
+                    'score' => self::WEIGHTS['telephone_epelle'],
+                ];
+
+                return self::MASK;
+            },
+            $text
+        ) ?? $text;
+    }
+
+    /**
+     * Éviter les faux positifs sur les dates et heures.
+     */
+    private function looksLikeDateOrTime(string $raw): bool
+    {
+        $trimmed = trim($raw);
+
+        return (bool) preg_match('/^\+?\d{4}[-\/.]\d{1,2}[-\/.]\d{1,2}$/', $trimmed)
+            || (bool) preg_match('/^\+?\d{1,2}[-\/.]\d{1,2}[-\/.]\d{2,4}$/', $trimmed)
+            || (bool) preg_match('/^\+?\d{1,2}:\d{2}/', $trimmed);
+    }
+
+    /**
+     * Motifs de demande explicite de coordonnées.
+     */
+    private function contactRequestPatterns(): array
+    {
+        $requestVerb = '(?:donne\w*|envoie\w*|passe\w*|communique\w*|fais[- ]moi|mets[- ]moi en contact|partage\w*|give me|send me|let me have)';
+        $contactTarget = '(?:num[ée]ro|contact|whats\s*app|t[ée]l[ée]phone|phone|mail|e-?mail|adresse|compte)';
+
+        $contactWord = '(?:num[ée]ro|contact|whats\s*app|t[ée]l[ée]phone|phone)';
+        $personWord = '(?:responsable|propri[ée]taire|du client|du prestataire|du gardien|de l\'artisan|du commanditaire|de la plateforme)';
+
+        return [
+            '/\b' . $requestVerb . '\b[^.\n]{0,50}?\b' . $contactTarget . '\b/iu',
+            '/\b' . $contactWord . '\b[^.\n]{0,30}?\b' . $personWord . '\b/iu',
+        ];
+    }
+}

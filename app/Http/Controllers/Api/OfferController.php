@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Api;
 
+use App\Http\Controllers\Api\Concerns\GuardsContacts;
 use App\Http\Controllers\Controller;
 use App\Models\ServiceRequest;
 use Illuminate\Http\Request;
@@ -9,6 +10,8 @@ use Illuminate\Support\Facades\DB;
 
 class OfferController extends Controller
 {
+    use GuardsContacts;
+
     public function store(Request $request)
     {
         $user = $request->user();
@@ -46,6 +49,20 @@ class OfferController extends Controller
                 'max:365',
             ],
         ]);
+
+        $scan = $this->scanContacts($user, [
+            'description' => $validated['description'],
+        ]);
+
+        if ($scan['restricted']) {
+            return $this->contactRestrictionResponse(
+                $user,
+                'offer'
+            );
+        }
+
+        $validated['description'] = $scan['masked']['description']
+            ?? $validated['description'];
 
         $offer = DB::transaction(function () use ($user, $validated) {
             $providerProfile = $user->providerProfile()
@@ -102,6 +119,13 @@ class OfferController extends Controller
                 ], 409);
             }
         }
+
+        $this->recordContactFindings(
+            $user,
+            'offer',
+            $offer->id ?? null,
+            $scan['detections']
+        );
 
         return response()->json([
             'message' => 'Offre créée avec succès.',
