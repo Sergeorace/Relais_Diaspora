@@ -207,47 +207,88 @@ class ContactDetectionService
 
     /**
      * Détecter les numéros de téléphone (chiffres, séparateurs,
-     * obfuscation leetspeak type "9O.l2.34.56").
+     * obfuscation leetspeak type "9O.l2.34.56"). Les références
+     * documentaires (commandes, factures, devis...) et les montants
+     * en FCFA ne sont pas des coordonnées.
      */
     private function scanPhone(string $text, array &$detections): string
     {
         $pattern = '/(?<![\p{L}\p{N}])(?:\+?\d|\()[\d\s.\-()\/oOlIsSzZbB|]{5,}\d/iu';
 
-        return preg_replace_callback(
-            $pattern,
-            function (array $match) use (&$detections) {
-                $raw = $match[0];
+        if (!preg_match_all($pattern, $text, $matches, PREG_OFFSET_CAPTURE)) {
+            return $text;
+        }
 
-                if ($this->looksLikeDateOrTime($raw)) {
-                    return $raw;
-                }
+        $result = $text;
 
-                $leet = strtr($raw, [
-                    'o' => '0', 'O' => '0',
-                    'l' => '1', 'I' => '1', '|' => '1',
-                    's' => '5', 'S' => '5',
-                    'z' => '2', 'Z' => '2',
-                    'b' => '8', 'B' => '8',
-                ]);
+        // Remplacements de la fin vers le début pour préserver les offsets.
+        foreach (array_reverse($matches[0], true) as [$raw, $offset]) {
+            if ($this->looksLikeDateOrTime($raw) || $this->isReferenceOrAmount($text, $raw, $offset)) {
+                continue;
+            }
 
-                $digitCount = strlen((string) preg_replace('/\D/', '', $leet));
+            $leet = strtr($raw, [
+                'o' => '0', 'O' => '0',
+                'l' => '1', 'I' => '1', '|' => '1',
+                's' => '5', 'S' => '5',
+                'z' => '2', 'Z' => '2',
+                'b' => '8', 'B' => '8',
+            ]);
 
-                if ($digitCount < 8 || $digitCount > 15) {
-                    return $raw;
-                }
+            $digitCount = strlen((string) preg_replace('/\D/', '', $leet));
 
-                $detections[] = [
-                    'type' => 'telephone',
-                    'match' => mb_strlen($raw) > 80
-                        ? mb_substr($raw, 0, 80)
-                        : $raw,
-                    'score' => self::WEIGHTS['telephone'],
-                ];
+            if ($digitCount < 8 || $digitCount > 15) {
+                continue;
+            }
 
-                return self::MASK;
-            },
-            $text
-        ) ?? $text;
+            $detections[] = [
+                'type' => 'telephone',
+                'match' => mb_strlen($raw) > 80
+                    ? mb_substr($raw, 0, 80)
+                    : $raw,
+                'score' => self::WEIGHTS['telephone'],
+            ];
+
+            $result = substr_replace($result, self::MASK, $offset, strlen($raw));
+        }
+
+        return $result;
+    }
+
+    /**
+     * Exclure les suites de chiffres qui ne sont pas des coordonnées :
+     * références alphanumériques (CMD-2024, N°4582), contextes
+     * documentaires (commande, facture, devis...) et montants FCFA.
+     */
+    private function isReferenceOrAmount(string $text, string $raw, int $offset): bool
+    {
+        // Lettre suivie d'un séparateur juste avant les chiffres :
+        // "CMD-2024", "FAC-2025", "N°4582", "REF=1234".
+        $window = mb_substr(
+            $text,
+            max(0, $offset - 4),
+            $offset - max(0, $offset - 4)
+        );
+
+        if (preg_match('/\p{L}\s*[-–—°=]\s*$/u', $window)) {
+            return true;
+        }
+
+        // Contexte documentaire ou monétaire dans les 45 caractères
+        // précédents : "numéro de commande", "facture", "prix"...
+        $prefix = mb_substr(mb_substr($text, 0, $offset), -45);
+
+        if (preg_match(
+            '/(commande|facture|devis|order|booking|r[ée]f[ée]rence|reference|r[ée]f\.?|n°|num[ée]ro de|num de|dossier|contrat|tracking|colis|code de|code promo|promo|avoir|prix|montant|budget|tarif|co[uû]t|somme|total)/iu',
+            $prefix
+        )) {
+            return true;
+        }
+
+        // Montant suivi de FCFA / francs.
+        $suffix = mb_substr($text, $offset + strlen($raw), 20);
+
+        return (bool) preg_match('/^\s*(?:fcfa|francs?)\b/iu', $suffix);
     }
 
     /**
