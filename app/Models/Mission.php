@@ -102,4 +102,12 @@ class Mission extends Model
     {
         return $this->hasMany(HouseReport::class);
     }
+
+    /**
+     * Messages du chat rattaché à la mission.
+     */
+    public function messages(): HasMany
+    {
+        return $this->hasMany(Message::class);
+    }
 }

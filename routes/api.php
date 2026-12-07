@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\Api\CourseReceiptController;
 use App\Http\Controllers\Api\HouseReportController;
+use App\Http\Controllers\Api\MessageController;
 use App\Http\Controllers\Api\MissionReportController;
 use App\Http\Controllers\Api\ProviderIdentityDocumentController;
 use App\Http\Controllers\Api\AuthController;
@@ -129,6 +130,16 @@ Route::middleware('auth:sanctum')->group(function () {
 
     Route::get('/missions/{missionId}/site-reports/{reportId}/photo', [HouseReportController::class, 'photo'])
         ->middleware('permission:requests.view');
+
+    // Chat de la mission : envoi et historique
+    Route::post('/missions/{missionId}/messages', [MessageController::class, 'store'])
+        ->middleware([
+            'permission:messages.send',
+            'throttle:30,1',
+        ]);
+
+    Route::get('/missions/{missionId}/messages', [MessageController::class, 'index'])
+        ->middleware('permission:messages.send');
 
     // Liste des demandes ouvertes pour les candidatures des prestataires
     Route::get('/requests/open', [ServiceRequestController::class, 'open'])
