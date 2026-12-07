@@ -1,88 +1,87 @@
 <?php
 
-declare(strict_types=1);
-
 namespace App\Models;
 
-use App\Modules\Identity\Domain\UserRole;
+use App\Models\Role;
+use Database\Factories\UserFactory;
+use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 use Laravel\Sanctum\HasApiTokens;
+use App\Models\UserOtp;
 
+#[Fillable(['name', 'email', 'password'])]
 class User extends Authenticatable
 {
+    /** @use HasFactory<UserFactory> */
     use HasApiTokens, HasFactory, Notifiable;
 
-    /**
-     * @var list<string>
-     */
-    protected $fillable = [
-        'pseudonym',
-        'full_name',
-        'email',
-        'phone_encrypted',
-        'password',
-        'role',
-        'verification_status',
-        'id_document_path',
-        'consent_accepted_at',
-        'data_retention_until',
-        'is_restricted',
-        'otp_code_hash',
-        'otp_expires_at',
-        'otp_verified_at',
-        'rating_average',
-        'rating_count',
-    ];
-
-    /**
-     * Toujours masquer les champs sensibles par defaut dans toute serialisation directe.
-     *
-     * @var list<string>
-     */
     protected $hidden = [
+        'email',
+        'email_verified_at',
         'password',
         'remember_token',
-        'phone_encrypted',
-        'email',
-        'full_name',
-        'otp_code_hash',
-        'id_document_path',
     ];
 
-    /**
-     * @return array<string, string>
-     */
     protected function casts(): array
     {
         return [
+            'email_verified_at' => 'datetime',
             'password' => 'hashed',
-            'phone_encrypted' => 'encrypted',
-            'consent_accepted_at' => 'datetime',
-            'data_retention_until' => 'datetime',
-            'otp_expires_at' => 'datetime',
-            'otp_verified_at' => 'datetime',
-            'is_restricted' => 'boolean',
-            'rating_average' => 'float',
-            'rating_count' => 'integer',
         ];
     }
 
-    public function hasRole(UserRole|string ...$roles): bool
+    public function roles(): BelongsToMany
     {
-        foreach ($roles as $role) {
-            $value = $role instanceof UserRole ? $role->value : $role;
-            if ($this->role === $value) {
-                return true;
-            }
-        }
-
-        return false;
+        return $this->belongsToMany(Role::class)
+            ->withTimestamps();
     }
 
-    public function isStaff(): bool
+    public function serviceRequests(): HasMany
     {
-        return $this->hasRole(UserRole::RESPONSABLE, UserRole::ADMIN);
+        return $this->hasMany(ServiceRequest::class);
+    }
+
+    public function offers(): HasMany
+    {
+        return $this->hasMany(Offer::class, 'provider_id');
+    }
+
+    public function missions(): HasMany
+    {
+        return $this->hasMany(Mission::class, 'provider_id');
+    }
+
+    public function reviewsGiven(): HasMany
+    {
+        return $this->hasMany(Review::class, 'client_id');
+    }
+
+    public function reviewsReceived(): HasMany
+    {
+        return $this->hasMany(Review::class, 'provider_id');
+    }
+
+    public function providerProfile(): HasOne
+    {
+        return $this->hasOne(ProviderProfile::class);
+    }
+
+    public function validatedProviderProfiles(): HasMany
+    {
+        return $this->hasMany(ProviderProfile::class, 'validated_by');
+    }
+    public function otp(): HasOne
+    {
+        return $this->hasOne(UserOtp::class);
+    }
+
+    public function pushSubscriptions(): HasMany
+    {
+        return $this->hasMany(PushSubscription::class);
     }
 }

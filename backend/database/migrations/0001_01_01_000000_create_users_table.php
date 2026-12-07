@@ -6,26 +6,17 @@ use Illuminate\Support\Facades\Schema;
 
 return new class extends Migration
 {
+    /**
+     * Run the migrations.
+     */
     public function up(): void
     {
         Schema::create('users', function (Blueprint $table) {
             $table->id();
-            $table->string('pseudonym', 60)->unique();
-            $table->string('full_name', 120);
-            $table->string('email', 180)->unique();
-            $table->text('phone_encrypted')->nullable();
+            $table->string('name');
+            $table->string('email')->unique();
+            $table->timestamp('email_verified_at')->nullable();
             $table->string('password');
-            $table->string('role', 30)->default('client')->index();
-            $table->string('verification_status', 30)->default('approved')->index();
-            $table->string('id_document_path')->nullable();
-            $table->timestamp('consent_accepted_at')->nullable();
-            $table->timestamp('data_retention_until')->nullable();
-            $table->boolean('is_restricted')->default(false)->index();
-            $table->string('otp_code_hash')->nullable();
-            $table->timestamp('otp_expires_at')->nullable();
-            $table->timestamp('otp_verified_at')->nullable();
-            $table->decimal('rating_average', 3, 2)->default(5.00);
-            $table->unsignedInteger('rating_count')->default(0);
             $table->rememberToken();
             $table->timestamps();
         });
@@ -46,6 +37,9 @@ return new class extends Migration
         });
     }
 
+    /**
+     * Reverse the migrations.
+     */
     public function down(): void
     {
         Schema::dropIfExists('users');
