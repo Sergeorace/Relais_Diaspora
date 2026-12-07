@@ -118,4 +118,12 @@ class Mission extends Model
     {
         return $this->hasMany(Payment::class);
     }
+
+    /**
+     * Litiges rattachés à la mission.
+     */
+    public function disputes(): HasMany
+    {
+        return $this->hasMany(Dispute::class);
+    }
 }

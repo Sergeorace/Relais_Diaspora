@@ -1,6 +1,8 @@
 <?php
 
+use App\Http\Controllers\Api\AlertController;
 use App\Http\Controllers\Api\CallController;
+use App\Http\Controllers\Api\DisputeController;
 use App\Http\Controllers\Api\CourseReceiptController;
 use App\Http\Controllers\Api\HouseReportController;
 use App\Http\Controllers\Api\MessageController;
@@ -153,6 +155,24 @@ Route::middleware('auth:sanctum')->group(function () {
     // Paiements de l'utilisateur connecté
     Route::get('/payments', [PaymentController::class, 'index'])
         ->middleware('permission:payments.view');
+
+    // Alertes pour le responsable
+    Route::get('/alerts', [AlertController::class, 'index'])
+        ->middleware('permission:alerts.manage');
+
+    Route::put('/alerts/{id}', [AlertController::class, 'update'])
+        ->middleware('permission:alerts.manage');
+
+    // Litiges : ouverture par les participants, gestion par le responsable
+    Route::post('/missions/{missionId}/disputes', [DisputeController::class, 'store']);
+
+    Route::get('/missions/{missionId}/disputes', [DisputeController::class, 'indexForMission']);
+
+    Route::get('/disputes', [DisputeController::class, 'index'])
+        ->middleware('permission:disputes.manage');
+
+    Route::put('/disputes/{id}', [DisputeController::class, 'update'])
+        ->middleware('permission:disputes.manage');
 
     // Jeton d'accès à l'appel audio de la mission (LiveKit)
     Route::post('/missions/{missionId}/call/token', [CallController::class, 'token'])
