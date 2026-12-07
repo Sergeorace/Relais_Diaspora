@@ -229,6 +229,10 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::post('/missions/{missionId}/reviews', [ReviewController::class, 'store'])
         ->middleware('permission:requests.update');
 
+    // Consulter l'avis d'une mission
+    Route::get('/missions/{missionId}/review', [ReviewController::class, 'show'])
+        ->middleware('permission:requests.view');
+
     // Liste des demandes de l'utilisateur connecté
     Route::get('/requests', [ServiceRequestController::class, 'index'])
         ->middleware('permission:requests.view');

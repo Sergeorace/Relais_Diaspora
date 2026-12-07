@@ -84,4 +84,37 @@ class ReviewController extends Controller
             ]),
         ], 201);
     }
+
+    /**
+     * Consulter l'avis d'une mission (participants uniquement).
+     */
+    public function show(Request $request, int $missionId)
+    {
+        $mission = Mission::with('serviceRequest')
+            ->whereKey($missionId)
+            ->firstOrFail();
+
+        $user = $request->user();
+
+        $isParticipant =
+            $mission->serviceRequest->user_id === $user->id ||
+            $mission->provider_id === $user->id;
+
+        abort_unless($isParticipant, 404);
+
+        $review = $mission->review()
+            ->with(['client:id,name', 'provider:id,name'])
+            ->first();
+
+        if (!$review) {
+            return response()->json([
+                'message' => 'Aucun avis pour cette mission.',
+            ], 404);
+        }
+
+        return response()->json([
+            'message' => 'Avis de la mission.',
+            'data' => $review,
+        ]);
+    }
 }

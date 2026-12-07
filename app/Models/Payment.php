@@ -18,6 +18,7 @@ class Payment extends Model
         'payer_id',
         'payee_id',
         'amount',
+        'milestone',
         'status',
         'reference',
         'paid_at',

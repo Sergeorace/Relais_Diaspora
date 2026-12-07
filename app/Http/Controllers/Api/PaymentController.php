@@ -37,7 +37,28 @@ class PaymentController extends Controller
      */
     public function store(Request $request, int $missionId)
     {
-        $payment = DB::transaction(function () use ($request, $missionId) {
+        $validated = $request->validate([
+            'milestone' => ['nullable', 'string', 'max:50'],
+            'amount' => ['nullable', 'integer', 'min:1'],
+        ]);
+
+        $milestone = $validated['milestone'] ?? null;
+
+        if ($milestone !== null && !isset($validated['amount'])) {
+            return response()->json([
+                'message' => 'Le montant est requis pour un paiement par jalon.',
+                'errors' => ['amount' => ['Le montant est requis.']],
+            ], 422);
+        }
+
+        if ($milestone === null && isset($validated['amount'])) {
+            return response()->json([
+                'message' => 'Le montant ne peut être précisé que pour un paiement par jalon.',
+                'errors' => ['amount' => ['Montant réservé aux jalons.']],
+            ], 422);
+        }
+
+        $payment = DB::transaction(function () use ($request, $missionId, $milestone, $validated) {
             $mission = Mission::with(['serviceRequest', 'offer'])
                 ->whereKey($missionId)
                 ->lockForUpdate()
@@ -54,31 +75,61 @@ class PaymentController extends Controller
                 'Le paiement n\'est plus possible pour cette mission.'
             );
 
-            $hasActivePayment = $mission->payments()
-                ->whereIn('status', [
-                    Payment::STATUS_SEQUESTRE,
-                    Payment::STATUS_LIBERE,
-                ])
-                ->exists();
+            $offerPrice = $mission->offer?->price;
 
             abort_if(
-                $hasActivePayment,
-                409,
-                'Un paiement existe déjà pour cette mission.'
-            );
-
-            $amount = $mission->offer?->price;
-
-            abort_if(
-                !$amount || $amount < 1,
+                !$offerPrice || $offerPrice < 1,
                 409,
                 'Le montant de la mission ne peut pas être déterminé.'
             );
+
+            if ($milestone !== null) {
+                $duplicateMilestone = $mission->payments()
+                    ->where('milestone', $milestone)
+                    ->exists();
+
+                abort_if(
+                    $duplicateMilestone,
+                    409,
+                    'Ce jalon a déjà été payé pour cette mission.'
+                );
+
+                $alreadyPaid = $mission->payments()
+                    ->whereIn('status', [
+                        Payment::STATUS_SEQUESTRE,
+                        Payment::STATUS_LIBERE,
+                    ])
+                    ->sum('amount');
+
+                $amount = (int) $validated['amount'];
+
+                abort_if(
+                    $alreadyPaid + $amount > $offerPrice,
+                    409,
+                    'Le total des paiements dépasse le montant de la mission.'
+                );
+            } else {
+                $hasActivePayment = $mission->payments()
+                    ->whereIn('status', [
+                        Payment::STATUS_SEQUESTRE,
+                        Payment::STATUS_LIBERE,
+                    ])
+                    ->exists();
+
+                abort_if(
+                    $hasActivePayment,
+                    409,
+                    'Un paiement existe déjà pour cette mission.'
+                );
+
+                $amount = $offerPrice;
+            }
 
             return $mission->payments()->create([
                 'payer_id' => $request->user()->id,
                 'payee_id' => $mission->provider_id,
                 'amount' => $amount,
+                'milestone' => $milestone,
                 'status' => Payment::STATUS_SEQUESTRE,
                 'reference' => 'SIM-'.strtoupper(Str::random(12)),
                 'paid_at' => now(),
