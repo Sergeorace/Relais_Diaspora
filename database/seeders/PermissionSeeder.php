@@ -40,6 +40,9 @@ class PermissionSeeder extends Seeder
             // Responsable
             ['name' => 'Valider les intervenants', 'slug' => 'providers.validate'],
             ['name' => 'Gérer les alertes', 'slug' => 'alerts.manage'],
+
+            // Supervision
+            ['name' => 'Consulter le tableau de supervision', 'slug' => 'dashboard.view'],
         ];
 
         foreach ($permissions as $permission) {

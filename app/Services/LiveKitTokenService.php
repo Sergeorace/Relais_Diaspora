@@ -46,6 +46,8 @@ class LiveKitTokenService
                 'roomAdmin' => false,
                 'roomRecord' => false,
                 'recorder' => false,
+                // Appel vidéo et audio dans l'app (bonus F17).
+                'sources' => ['camera', 'microphone'],
             ],
         ];
 

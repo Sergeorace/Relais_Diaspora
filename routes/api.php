@@ -18,6 +18,7 @@ use App\Http\Controllers\Api\ProviderValidationController;
 use App\Http\Controllers\Api\PushSubscriptionController;
 use App\Http\Controllers\Api\ReviewController;
 use App\Http\Controllers\Api\ServiceRequestController;
+use App\Http\Controllers\Api\SupervisionController;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 
@@ -181,6 +182,10 @@ Route::middleware('auth:sanctum')->group(function () {
 
     Route::post('/payments/{id}/resolve-dispute', [PaymentController::class, 'resolveDispute'])
         ->middleware('permission:disputes.manage');
+
+    // Tableau de supervision (bonus F17)
+    Route::get('/supervision', [SupervisionController::class, 'index'])
+        ->middleware('permission:dashboard.view');
 
     // Alertes pour le responsable
     Route::get('/alerts', [AlertController::class, 'index'])

@@ -55,6 +55,7 @@ class RolePermissionSeeder extends Seeder
                 'disputes.manage',
                 'providers.validate',
                 'alerts.manage',
+                'dashboard.view',
             ])->pluck('id')
         );
     }

@@ -114,6 +114,9 @@ class CallTokenTest extends TestCase
         $this->assertSame("mission-{$mission->id}", $payload->video->room);
         $this->assertFalse($payload->video->roomRecord);
         $this->assertFalse($payload->video->recorder);
+        // Appel vidéo : sources caméra et micro autorisées.
+        $this->assertContains('camera', $payload->video->sources);
+        $this->assertContains('microphone', $payload->video->sources);
         $this->assertGreaterThan(time(), $payload->exp);
         $this->assertLessThanOrEqual(time() + 310, $payload->exp);
     }
