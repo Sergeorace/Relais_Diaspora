@@ -117,6 +117,19 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::get('/missions/{missionId}/house-reports/{reportId}/photo', [HouseReportController::class, 'photo'])
         ->middleware('permission:requests.view');
 
+    // Preuves photo datées du chantier (missions de type construction)
+    Route::post('/missions/{missionId}/site-reports', [HouseReportController::class, 'store'])
+        ->middleware([
+            'permission:services.manage',
+            'throttle:20,1',
+        ]);
+
+    Route::get('/missions/{missionId}/site-reports', [HouseReportController::class, 'index'])
+        ->middleware('permission:requests.view');
+
+    Route::get('/missions/{missionId}/site-reports/{reportId}/photo', [HouseReportController::class, 'photo'])
+        ->middleware('permission:requests.view');
+
     // Liste des demandes ouvertes pour les candidatures des prestataires
     Route::get('/requests/open', [ServiceRequestController::class, 'open'])
         ->middleware('permission:requests.view');

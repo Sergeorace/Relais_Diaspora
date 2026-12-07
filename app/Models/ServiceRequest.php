@@ -38,6 +38,7 @@ class ServiceRequest extends Model
         'house_address',
         'house_period_start',
         'house_period_end',
+        'construction_location',
         'status',
     ];
 

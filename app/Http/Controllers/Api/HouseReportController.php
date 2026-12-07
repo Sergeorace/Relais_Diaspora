@@ -39,9 +39,12 @@ class HouseReportController extends Controller
                 ->firstOrFail();
 
             abort_unless(
-                $mission->serviceRequest->type === ServiceRequest::TYPE_MAISON,
+                in_array($mission->serviceRequest->type, [
+                    ServiceRequest::TYPE_MAISON,
+                    ServiceRequest::TYPE_CONSTRUCTION,
+                ], true),
                 409,
-                'Les rapports photo ne concernent que les missions de type maison.'
+                'Les rapports photo ne concernent que les missions de type maison ou construction.'
             );
 
             if (!in_array($mission->status, ['en_cours', 'attente_confirmation'], true)) {

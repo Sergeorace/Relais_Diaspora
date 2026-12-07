@@ -28,6 +28,9 @@ class ServiceRequestController extends Controller
             'house_period_start',
             'house_period_end',
         ],
+        ServiceRequest::TYPE_CONSTRUCTION => [
+            'construction_location',
+        ],
     ];
 
     /**
@@ -61,6 +64,12 @@ class ServiceRequestController extends Controller
                 'house_address' => [$presence, 'string', 'max:255'],
                 'house_period_start' => [$presence, 'date'],
                 'house_period_end' => [$presence, 'date'],
+            ];
+        }
+
+        if ($type === ServiceRequest::TYPE_CONSTRUCTION) {
+            return [
+                'construction_location' => [$presence, 'string', 'max:255'],
             ];
         }
 
