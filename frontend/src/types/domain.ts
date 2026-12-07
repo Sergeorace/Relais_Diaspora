@@ -125,6 +125,8 @@ export interface ChatMessageItem {
   attachment_url?: string | null;
   sender: PublicUser;
   status?: 'sent' | 'read' | 'queued';
+  edited_at?: string | null;
+  deleted_at?: string | null;
   created_at: string;
 }
 

@@ -7,6 +7,9 @@ import type { CallTokenResponse, ChatMessageItem } from '../types';
 
 const CHAT_CHANNEL_NAME = 'relais-diaspora-chat';
 
+/** Message du chat (inclut edited_at et deleted_at depuis domain.ts). */
+export type ChatMessageView = ChatMessageItem;
+
 function broadcastChatUpdate(missionId: number): void {
   if (typeof BroadcastChannel !== 'undefined') {
     const ch = new BroadcastChannel(CHAT_CHANNEL_NAME);
@@ -50,13 +53,13 @@ export function useMissionMessages(missionId: number | undefined) {
     };
   }, [missionId, queryClient]);
 
-  return useQuery<ChatMessageItem[]>({
+  return useQuery<ChatMessageView[]>({
     queryKey: ['messages', missionId],
     enabled: Boolean(missionId),
     queryFn: async () => {
       if (!missionId) return [];
       try {
-        const res = await apiRequest<{ data: ChatMessageItem[] }>(
+        const res = await apiRequest<{ data: ChatMessageView[] }>(
           `/missions/${missionId}/messages`
         );
         await cacheMissionMessages(missionId, res.data);
@@ -103,6 +106,47 @@ export function useSendMessageMutation(missionId: number) {
             .catch(() => undefined);
         }, 1200);
       }
+    },
+  });
+}
+
+/** Modifie le texte d'un message envoyé par l'utilisateur. */
+export function useEditMessageMutation(missionId: number) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (payload: { messageId: number | string; body: string }) => {
+      return apiRequest<{ data: ChatMessageView }>(
+        `/missions/${missionId}/messages/${payload.messageId}`,
+        {
+          method: 'PATCH',
+          body: JSON.stringify({ body: payload.body }),
+        }
+      );
+    },
+    onSuccess: (res) => {
+      queryClient.setQueryData<ChatMessageView[]>(['messages', missionId], (old = []) =>
+        old.map((m) => (m.id === res.data.id ? res.data : m))
+      );
+      broadcastChatUpdate(missionId);
+    },
+  });
+}
+
+/** Supprime un message envoyé par l'utilisateur (il reste affiché comme « Message supprimé »). */
+export function useDeleteMessageMutation(missionId: number) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (messageId: number | string) => {
+      return apiRequest<{ data: ChatMessageView }>(
+        `/missions/${missionId}/messages/${messageId}`,
+        { method: 'DELETE' }
+      );
+    },
+    onSuccess: (res) => {
+      queryClient.setQueryData<ChatMessageView[]>(['messages', missionId], (old = []) =>
+        old.map((m) => (m.id === res.data.id ? res.data : m))
+      );
+      broadcastChatUpdate(missionId);
     },
   });
 }

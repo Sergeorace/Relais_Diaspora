@@ -175,7 +175,7 @@ export const handlers = [
   }),
 
   http.post('*/api/v1/auth/verify-otp', async ({ request }) => {
-    const body = (await request.json().catch(() => ({}))) as { code?: string };
+    const body = (await request.json().catch(() => ({}))) as { code?: string; email?: string };
     const code = (body.code ?? '').trim();
     if (code !== '123456') {
       return HttpResponse.json(
@@ -184,7 +184,40 @@ export const handlers = [
       );
     }
     const db = getMockDb();
-    const user = getActiveUser() ?? db.accounts[0].user;
+    const email = (body.email ?? '').trim().toLowerCase();
+    let user: PublicUser | null = null;
+
+    if (email) {
+      // Connexion par OTP : on retrouve le compte grâce à l'e-mail saisi
+      const demo = DEMO_LOGINS[email];
+      const targetEmail = demo?.accountEmail ?? email;
+      const account =
+        db.accounts.find(
+          (a) => a.email.toLowerCase() === targetEmail && !a.email.startsWith('anonymized_')
+        ) ??
+        (demo
+          ? db.accounts.find(
+            (a) => a.user.role === demo.role && !a.email.startsWith('anonymized_')
+          )
+          : undefined);
+      user = account?.user ?? null;
+      if (!user) {
+        return HttpResponse.json(
+          { message: 'Aucun compte trouvé pour cet e-mail.' },
+          { status: 401 }
+        );
+      }
+    } else {
+      // Inscription : le compte venant d'être créé est déjà le compte actif
+      user = getActiveUser();
+      if (!user) {
+        return HttpResponse.json(
+          { message: 'Saisissez votre e-mail pour recevoir un code.' },
+          { status: 401 }
+        );
+      }
+    }
+
     db.activeUserId = user.id;
     return HttpResponse.json({
       verified: true,
@@ -803,6 +836,66 @@ export const handlers = [
     db.messagesByMission[id] = [...(db.messagesByMission[id] ?? []), msg];
     pushMockNotification(`Nouveau message · #${id}`, text, 'message', `/messages/${id}`);
     return HttpResponse.json({ data: msg, moderated: false }, { status: 201 });
+  }),
+
+  http.patch('*/api/v1/missions/:id/messages/:messageId', async ({ params, request }) => {
+    const user = requireUser();
+    if (!user) return HttpResponse.json({ message: 'Non authentifié' }, { status: 401 });
+    const id = Number(params.id);
+    const messageId = Number(params.messageId);
+    const db = getMockDb();
+    const msg = (db.messagesByMission[id] ?? []).find((m) => m.id === messageId);
+    if (!msg) return HttpResponse.json({ message: 'Message introuvable' }, { status: 404 });
+    if (msg.sender.id !== user.id) {
+      return HttpResponse.json(
+        { message: 'Vous ne pouvez modifier que vos propres messages.' },
+        { status: 403 }
+      );
+    }
+    if ((msg as { deleted_at?: string | null }).deleted_at) {
+      return HttpResponse.json({ message: 'Ce message a été supprimé.' }, { status: 409 });
+    }
+
+    const body = (await request.json().catch(() => ({}))) as { body?: string };
+    const text = (body.body ?? '').trim();
+    if (!text) {
+      return HttpResponse.json({ message: 'Le message ne peut pas être vide.' }, { status: 422 });
+    }
+    const inspection = inspectMessageLocally(text);
+    if (inspection.action !== 'allowed') {
+      return HttpResponse.json(
+        {
+          message:
+            inspection.reason ?? 'Contact masqué : l’échange de coordonnées est interdit.',
+        },
+        { status: 422 }
+      );
+    }
+
+    msg.body_filtered = text;
+    Object.assign(msg, { edited_at: new Date().toISOString() });
+    return HttpResponse.json({ data: msg });
+  }),
+
+  http.delete('*/api/v1/missions/:id/messages/:messageId', ({ params }) => {
+    const user = requireUser();
+    if (!user) return HttpResponse.json({ message: 'Non authentifié' }, { status: 401 });
+    const id = Number(params.id);
+    const messageId = Number(params.messageId);
+    const db = getMockDb();
+    const msg = (db.messagesByMission[id] ?? []).find((m) => m.id === messageId);
+    if (!msg) return HttpResponse.json({ message: 'Message introuvable' }, { status: 404 });
+    if (msg.sender.id !== user.id) {
+      return HttpResponse.json(
+        { message: 'Vous ne pouvez supprimer que vos propres messages.' },
+        { status: 403 }
+      );
+    }
+
+    msg.body_filtered = '';
+    msg.attachment_url = null;
+    Object.assign(msg, { deleted_at: new Date().toISOString() });
+    return HttpResponse.json({ data: msg });
   }),
 
   http.post('*/api/v1/missions/:id/peer-reply', ({ params }) => {
