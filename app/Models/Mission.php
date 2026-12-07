@@ -2,12 +2,15 @@
 
 namespace App\Models;
 
-use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 
 class Mission extends Model
 {
+    /**
+     * Champs autorisés pour la création et la modification.
+     */
     protected $fillable = [
         'offer_id',
         'service_request_id',
@@ -15,30 +18,69 @@ class Mission extends Model
         'status',
         'started_at',
         'completed_at',
+        'proof_path',
+        'proof_original_name',
+        'proof_uploaded_at',
+        'handover_code_hash',
+        'handover_code_expires_at',
+        'handover_code_used_at',
+        'handover_code_attempts',
     ];
 
+    /**
+     * Champs internes qui ne doivent jamais apparaître
+     * automatiquement dans les réponses JSON.
+     */
+    protected $hidden = [
+        'proof_path',
+        'handover_code_hash',
+        'handover_code_expires_at',
+        'handover_code_used_at',
+        'handover_code_attempts',
+    ];
+
+    /**
+     * Conversion des types.
+     */
     protected function casts(): array
     {
         return [
             'started_at' => 'datetime',
             'completed_at' => 'datetime',
+            'proof_uploaded_at' => 'datetime',
+            'handover_code_expires_at' => 'datetime',
+            'handover_code_used_at' => 'datetime',
+            'handover_code_attempts' => 'integer',
         ];
     }
 
+    /**
+     * Offre associée à la mission.
+     */
     public function offer(): BelongsTo
     {
         return $this->belongsTo(Offer::class);
     }
 
+    /**
+     * Demande associée à la mission.
+     */
     public function serviceRequest(): BelongsTo
     {
         return $this->belongsTo(ServiceRequest::class);
     }
 
+    /**
+     * Prestataire responsable de la mission.
+     */
     public function provider(): BelongsTo
     {
         return $this->belongsTo(User::class, 'provider_id');
     }
+
+    /**
+     * Avis associé à la mission.
+     */
     public function review(): HasOne
     {
         return $this->hasOne(Review::class);
