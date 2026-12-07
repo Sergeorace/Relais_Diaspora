@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\Api\CourseReceiptController;
 use App\Http\Controllers\Api\ProviderIdentityDocumentController;
 use App\Http\Controllers\Api\AuthController;
 use App\Http\Controllers\Api\MissionController;
@@ -82,6 +83,14 @@ Route::middleware('auth:sanctum')->group(function () {
             'permission:services.manage',
             'throttle:5,1',
         ]);
+
+    // Dépôt du reçu d'achat par le prestataire (missions de type course)
+    Route::post('/missions/{missionId}/receipt', [CourseReceiptController::class, 'upload'])
+        ->middleware('permission:services.manage');
+
+    // Consultation du reçu par le client propriétaire de la demande
+    Route::get('/missions/{missionId}/receipt', [CourseReceiptController::class, 'download'])
+        ->middleware('permission:requests.view');
 
     // Confirmation finale de la mission par le client
     Route::put('/missions/{missionId}/confirm', [MissionController::class, 'confirm'])

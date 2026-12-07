@@ -21,6 +21,9 @@ class Mission extends Model
         'proof_path',
         'proof_original_name',
         'proof_uploaded_at',
+        'receipt_path',
+        'receipt_original_name',
+        'receipt_uploaded_at',
         'handover_code_hash',
         'handover_code_expires_at',
         'handover_code_used_at',
@@ -33,6 +36,7 @@ class Mission extends Model
      */
     protected $hidden = [
         'proof_path',
+        'receipt_path',
         'handover_code_hash',
         'handover_code_expires_at',
         'handover_code_used_at',
@@ -48,6 +52,7 @@ class Mission extends Model
             'started_at' => 'datetime',
             'completed_at' => 'datetime',
             'proof_uploaded_at' => 'datetime',
+            'receipt_uploaded_at' => 'datetime',
             'handover_code_expires_at' => 'datetime',
             'handover_code_used_at' => 'datetime',
             'handover_code_attempts' => 'integer',
