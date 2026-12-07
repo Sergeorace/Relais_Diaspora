@@ -1,0 +1,998 @@
+openapi: 3.0.3
+info:
+  title: Relais Diaspora API
+  description: |
+    API REST de la plateforme Relais Diaspora (Laravel 13, Sanctum).
+
+    Missions de services entre clients et prestataires : demandes
+    (course, service, maison, construction), offres, chat temps réel,
+    appel audio/vidéo (LiveKit), paiement séquestré avec webhook
+    signé et journal immuable, modération et back-office.
+
+    Authentification : `Authorization: Bearer <token Sanctum>`.
+    Rôles : `client`, `prestataire`, `responsable`, `admin`.
+  version: 1.0.0
+  contact:
+    name: Relais Diaspora
+
+servers:
+  - url: http://localhost:8000/api
+    description: Développement local
+
+security:
+  - bearerAuth: []
+
+tags:
+  - name: Auth
+  - name: Demandes
+  - name: Offres
+  - name: Missions
+  - name: Preuves et remise
+  - name: Chat
+  - name: Appels
+  - name: Paiements
+  - name: Webhook PSP
+  - name: Back-office
+  - name: Notifications
+  - name: Avis
+
+paths:
+  # ------------------------------------------------------------------
+  # Auth
+  # ------------------------------------------------------------------
+  /register:
+    post:
+      tags: [Auth]
+      summary: Inscription (OTP envoyé)
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, email, password, password_confirmation]
+              properties:
+                name: { type: string }
+                email: { type: string, format: email }
+                password: { type: string, minLength: 8 }
+                password_confirmation: { type: string }
+                role: { type: string, enum: [client, prestataire] }
+      responses:
+        '201': { description: Compte créé, OTP envoyé }
+        '422': { $ref: '#/components/responses/ValidationError' }
+        '429': { description: Trop de tentatives }
+
+  /verify-otp:
+    post:
+      tags: [Auth]
+      summary: Vérification du code OTP
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, code]
+              properties:
+                email: { type: string, format: email }
+                code: { type: string, description: Code OTP simulé }
+      responses:
+        '200': { description: Compte vérifié }
+        '422': { $ref: '#/components/responses/ValidationError' }
+
+  /resend-otp:
+    post:
+      tags: [Auth]
+      summary: Renvoyer le code OTP
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email]
+              properties:
+                email: { type: string, format: email }
+      responses:
+        '200': { description: OTP renvoyé }
+
+  /login:
+    post:
+      tags: [Auth]
+      summary: Connexion → token Sanctum
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, password]
+              properties:
+                email: { type: string, format: email }
+                password: { type: string }
+      responses:
+        '200':
+          description: Connecté
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  token: { type: string }
+                  user: { $ref: '#/components/schemas/User' }
+        '401': { description: Identifiants invalides }
+        '429': { description: Trop de tentatives }
+
+  /logout:
+    post:
+      tags: [Auth]
+      summary: Révoquer le token courant
+      responses:
+        '200': { description: Déconnecté }
+
+  /user:
+    get:
+      tags: [Auth]
+      summary: Utilisateur connecté + rôles
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { $ref: '#/components/schemas/User' }
+
+  # ------------------------------------------------------------------
+  # Demandes
+  # ------------------------------------------------------------------
+  /requests:
+    get:
+      tags: [Demande]
+      summary: Liste de mes demandes
+      parameters:
+        - name: type
+          in: query
+          schema: { type: string, enum: [course, service, maison, construction] }
+      responses:
+        '200': { description: Liste paginée }
+    post:
+      tags: [Demande]
+      summary: Créer une demande
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ServiceRequestInput' }
+      responses:
+        '201': { description: Demande créée }
+        '422': { $ref: '#/components/responses/ValidationError' }
+
+  /requests/open:
+    get:
+      tags: [Demande]
+      summary: Demandes ouvertes (candidatures prestataires, adresse masquée)
+      responses:
+        '200': { description: Liste des demandes ouvertes }
+
+  /requests/{id}:
+    get:
+      tags: [Demande]
+      summary: Détail d'une demande
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      responses:
+        '200': { description: Détail }
+        '404': { description: Introuvable ou non autorisé }
+    put:
+      tags: [Demande]
+      summary: Modifier une demande (selon statut)
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      requestBody:
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ServiceRequestInput' }
+      responses:
+        '200': { description: Modifiée }
+        '409': { description: Statut non modifiable }
+    delete:
+      tags: [Demande]
+      summary: Supprimer une demande
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      responses:
+        '200': { description: Supprimée }
+        '409': { description: Des offres existent déjà }
+
+  /requests/{id}/address:
+    get:
+      tags: [Demande]
+      summary: Adresse maison révélée après choix du prestataire
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      responses:
+        '200': { description: Adresse }
+        '404': { description: Non révélée / non autorisé }
+
+  # ------------------------------------------------------------------
+  # Offres
+  # ------------------------------------------------------------------
+  /offers:
+    post:
+      tags: [Offres]
+      summary: Créer une offre (prestataire validé)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [service_request_id, description, price, estimated_days]
+              properties:
+                service_request_id: { type: integer }
+                description: { type: string }
+                price: { type: integer, description: FCFA (XOF) }
+                estimated_days: { type: integer, minimum: 1 }
+      responses:
+        '201': { description: Offre créée }
+        '409': { description: Offre en double / demande non ouverte }
+
+  /requests/{requestId}/offers:
+    get:
+      tags: [Offres]
+      summary: Offres reçues sur une demande
+      parameters:
+        - { name: requestId, in: path, required: true, schema: { type: integer } }
+      responses:
+        '200': { description: Liste des offres }
+
+  /requests/{requestId}/offers/{offerId}/accept:
+    put:
+      tags: [Offres]
+      summary: Accepter une offre → ferme la demande
+      parameters:
+        - { name: requestId, in: path, required: true, schema: { type: integer } }
+        - { name: offerId, in: path, required: true, schema: { type: integer } }
+      responses:
+        '200': { description: Offre acceptée, autres refusées }
+        '409': { description: Offre non acceptable }
+
+  /offers/{offerId}/mission:
+    post:
+      tags: [Missions]
+      summary: Créer la mission depuis une offre acceptée
+      parameters:
+        - { name: offerId, in: path, required: true, schema: { type: integer } }
+      responses:
+        '201': { description: Mission créée }
+        '409': { description: Mission déjà existante }
+
+  # ------------------------------------------------------------------
+  # Missions
+  # ------------------------------------------------------------------
+  /missions/{missionId}/start:
+    put:
+      tags: [Missions]
+      summary: Démarrer la mission (prestataire)
+      parameters: [{ name: missionId, in: path, required: true, schema: { type: integer } }]
+      responses:
+        '200': { description: Mission en cours }
+        '409': { description: Transition impossible }
+
+  /missions/{missionId}/en-route:
+    put:
+      tags: [Missions]
+      summary: Déclarer « en route »
+      parameters: [{ name: missionId, in: path, required: true, schema: { type: integer } }]
+      responses:
+        '200': { description: Mission en route }
+        '409': { description: Transition impossible }
+
+  /missions/{missionId}/complete:
+    put:
+      tags: [Missions]
+      summary: Terminer la mission (preuve de livraison requise)
+      parameters: [{ name: missionId, in: path, required: true, schema: { type: integer } }]
+      responses:
+        '200': { description: Attente de confirmation }
+        '409': { description: Preuve manquante / mauvais statut }
+
+  /missions/{missionId}/confirm:
+    put:
+      tags: [Missions]
+      summary: Confirmer la réception (client, après code de remise)
+      parameters: [{ name: missionId, in: path, required: true, schema: { type: integer } }]
+      responses:
+        '200': { description: Mission terminée }
+        '409': { description: Code non validé }
+
+  /missions/{missionId}/cancel:
+    put:
+      tags: [Missions]
+      summary: Annuler la mission (client ou prestataire, avant preuve)
+      parameters: [{ name: missionId, in: path, required: true, schema: { type: integer } }]
+      responses:
+        '200': { description: Annulée, paiements remboursés }
+        '409': { description: Trop tard pour annuler }
+
+  # ------------------------------------------------------------------
+  # Preuves et remise
+  # ------------------------------------------------------------------
+  /missions/{missionId}/proof:
+    post:
+      tags: [Preuves et remise]
+      summary: Déposer la preuve de livraison (privé)
+      parameters: [{ name: missionId, in: path, required: true, schema: { type: integer } }]
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [proof]
+              properties:
+                proof: { type: string, format: binary, description: jpg/png/webp/pdf, max 5 Mo }
+      responses:
+        '201': { description: Preuve déposée }
+    get:
+      tags: [Preuves et remise]
+      summary: Consulter la preuve (client propriétaire)
+      parameters: [{ name: missionId, in: path, required: true, schema: { type: integer } }]
+      responses:
+        '200': { description: Fichier (inline) }
+        '404': { description: Aucune preuve }
+
+  /missions/{missionId}/handover-code:
+    post:
+      tags: [Preuves et remise]
+      summary: Générer le code de remise (client, 10 min, 5 essais)
+      parameters: [{ name: missionId, in: path, required: true, schema: { type: integer } }]
+      responses:
+        '200': { description: "Code OTP + expires_in_minutes" }
+        '409': { description: Mission pas en attente }
+
+  /missions/{missionId}/verify-handover:
+    post:
+      tags: [Preuves et remise]
+      summary: Vérifier le code de remise (prestataire) → livree + versements
+      parameters: [{ name: missionId, in: path, required: true, schema: { type: integer } }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [code]
+              properties:
+                code: { type: string, pattern: '^\d{6}$' }
+      responses:
+        '200': { description: Remise validée }
+        '410': { description: Code expiré }
+        '422': { description: Code incorrect }
+
+  /missions/{missionId}/receipt:
+    post:
+      tags: [Preuves et remise]
+      summary: Déposer le reçu d'achat (course)
+      parameters: [{ name: missionId, in: path, required: true, schema: { type: integer } }]
+      requestBody:
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              properties:
+                receipt: { type: string, format: binary }
+      responses:
+        '201': { description: Reçu déposé }
+    get:
+      tags: [Preuves et remise]
+      summary: Télécharger le reçu (client)
+      parameters: [{ name: missionId, in: path, required: true, schema: { type: integer } }]
+      responses:
+        '200': { description: Fichier }
+
+  /missions/{missionId}/report:
+    post:
+      tags: [Preuves et remise]
+      summary: Compte rendu de prestation (service)
+      parameters: [{ name: missionId, in: path, required: true, schema: { type: integer } }]
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [report]
+              properties:
+                report: { type: string, minLength: 20 }
+      responses:
+        '201': { description: Rapport enregistré }
+    get:
+      tags: [Preuves et remise]
+      summary: Consulter le compte rendu (client)
+      parameters: [{ name: missionId, in: path, required: true, schema: { type: integer } }]
+      responses:
+        '200': { description: Rapport }
+
+  /missions/{missionId}/house-reports:
+    post:
+      tags: [Preuves et remise]
+      summary: Rapport photo du gardien (maison)
+      parameters: [{ name: missionId, in: path, required: true, schema: { type: integer } }]
+      requestBody:
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              properties:
+                photo: { type: string, format: binary }
+                caption: { type: string }
+      responses:
+        '201': { description: Rapport créé }
+    get:
+      tags: [Preuves et remise]
+      summary: Liste des rapports photo (client)
+      parameters: [{ name: missionId, in: path, required: true, schema: { type: integer } }]
+      responses:
+        '200': { description: Liste }
+
+  /missions/{missionId}/house-reports/{reportId}/photo:
+    get:
+      tags: [Preuves et remise]
+      summary: Photo d'un rapport (client)
+      parameters:
+        - { name: missionId, in: path, required: true, schema: { type: integer } }
+        - { name: reportId, in: path, required: true, schema: { type: integer } }
+      responses:
+        '200': { description: Image }
+
+  /missions/{missionId}/site-reports:
+    post:
+      tags: [Preuves et remise]
+      summary: Preuve photo datée du chantier (construction)
+      parameters: [{ name: missionId, in: path, required: true, schema: { type: integer } }]
+      requestBody:
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              properties:
+                photo: { type: string, format: binary }
+                caption: { type: string }
+      responses:
+        '201': { description: Preuve créée }
+    get:
+      tags: [Preuves et remise]
+      summary: Liste des preuves chantier (client)
+      parameters: [{ name: missionId, in: path, required: true, schema: { type: integer } }]
+      responses:
+        '200': { description: Liste }
+
+  /missions/{missionId}/site-reports/{reportId}/photo:
+    get:
+      tags: [Preuves et remise]
+      summary: Photo d'une preuve chantier
+      parameters:
+        - { name: missionId, in: path, required: true, schema: { type: integer } }
+        - { name: reportId, in: path, required: true, schema: { type: integer } }
+      responses:
+        '200': { description: Image }
+
+  # ------------------------------------------------------------------
+  # Chat
+  # ------------------------------------------------------------------
+  /missions/{missionId}/messages:
+    post:
+      tags: [Chat]
+      summary: Envoyer un message (détection contacts, masquage)
+      parameters: [{ name: missionId, in: path, required: true, schema: { type: integer } }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [body]
+              properties:
+                body: { type: string, maxLength: 2000 }
+      responses:
+        '201': { description: Message envoyé et diffusé (Reverb) }
+        '403': { description: Compte restreint pour contacts }
+    get:
+      tags: [Chat]
+      summary: Historique paginé des messages
+      parameters:
+        - { name: missionId, in: path, required: true, schema: { type: integer } }
+        - { name: page, in: query, schema: { type: integer } }
+      responses:
+        '200': { description: Messages paginés }
+
+  # ------------------------------------------------------------------
+  # Appels
+  # ------------------------------------------------------------------
+  /missions/{missionId}/call/token:
+    post:
+      tags: [Appels]
+      summary: Jeton LiveKit (courte durée, identité pseudonyme)
+      parameters: [{ name: missionId, in: path, required: true, schema: { type: integer } }]
+      responses:
+        '200':
+          description: Jeton d'accès
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      token: { type: string }
+                      url: { type: string }
+                      room: { type: string }
+                      identity: { type: string, example: 'm12-client' }
+                      expires_in: { type: integer, example: 300 }
+        '409': { description: Mission terminée/annulée }
+
+  # ------------------------------------------------------------------
+  # Paiements
+  # ------------------------------------------------------------------
+  /missions/{missionId}/payments:
+    post:
+      tags: [Paiements]
+      summary: Initier un paiement séquestré (global ou par jalon)
+      parameters: [{ name: missionId, in: path, required: true, schema: { type: integer } }]
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                milestone: { type: string, maxLength: 50, description: Requis avec amount }
+                amount: { type: integer, minimum: 1, description: FCFA, requis avec milestone }
+      responses:
+        '201': { description: Paiement initié (statut selon simulateur) }
+        '409': { description: Paiement déjà actif / plafond dépassé }
+    get:
+      tags: [Paiements]
+      summary: Paiements de la mission
+      parameters: [{ name: missionId, in: path, required: true, schema: { type: integer } }]
+      responses:
+        '200': { description: Liste }
+
+  /payments:
+    get:
+      tags: [Paiements]
+      summary: Mes paiements (payeur ou bénéficiaire)
+      responses:
+        '200': { description: Liste paginée }
+
+  /payments/{id}:
+    get:
+      tags: [Paiements]
+      summary: Détail + journal des écritures immuable
+      parameters: [{ name: id, in: path, required: true, schema: { type: integer } }]
+      responses:
+        '200': { description: Paiement + entries }
+        '404': { description: Non participant }
+
+  /payments/{id}/request-confirmation:
+    post:
+      tags: [Paiements]
+      summary: Bénéficiaire demande confirmation → OTP (versement_envoye → attente_confirmation)
+      parameters: [{ name: id, in: path, required: true, schema: { type: integer } }]
+      responses:
+        '200': { description: "Payment + confirmation_code OTP" }
+        '409': { description: Mauvais état }
+
+  /payments/{id}/confirm-receipt:
+    post:
+      tags: [Paiements]
+      summary: Bénéficiaire confirme avec l'OTP → clôture
+      parameters: [{ name: id, in: path, required: true, schema: { type: integer } }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [code]
+              properties:
+                code: { type: string, pattern: '^\d{6}$' }
+      responses:
+        '200': { description: Paiement clôturé, reçu généré }
+        '410': { description: Code expiré }
+        '422': { description: Code incorrect }
+        '429': { description: Trop de tentatives }
+
+  /payments/{id}/dispute:
+    post:
+      tags: [Paiements]
+      summary: Contester un paiement (sequestre, ou attente_confirmation après 72 h)
+      parameters: [{ name: id, in: path, required: true, schema: { type: integer } }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [reason]
+              properties:
+                reason: { type: string, minLength: 10, maxLength: 2000 }
+      responses:
+        '201': { description: Paiement contesté }
+        '409': { description: État non contestable / délai non atteint }
+
+  /payments/{id}/resolve-dispute:
+    post:
+      tags: [Paiements]
+      summary: Décision du responsable (release → clôture, refund → remboursement)
+      parameters: [{ name: id, in: path, required: true, schema: { type: integer } }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [decision, resolution]
+              properties:
+                decision: { type: string, enum: [release, refund] }
+                resolution: { type: string, minLength: 10, maxLength: 2000 }
+      responses:
+        '200': { description: Litige tranché et tracé }
+        '409': { description: Paiement non contesté }
+
+  # ------------------------------------------------------------------
+  # Webhook PSP (public, signature HMAC)
+  # ------------------------------------------------------------------
+  /webhooks/psp:
+    post:
+      tags: [Webhook PSP]
+      summary: Notification signée du prestataire de paiement simulé
+      security: []
+      parameters:
+        - name: X-PSP-Timestamp
+          in: header
+          required: true
+          schema: { type: integer }
+          description: Timestamp Unix (±300 s)
+        - name: X-PSP-Signature
+          in: header
+          required: true
+          schema: { type: string }
+          description: HMAC_SHA256(PSP_WEBHOOK_SECRET, "{timestamp}.{body}")
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [reference, event]
+              properties:
+                reference: { type: string, example: SIM-ABC123 }
+                event:
+                  type: string
+                  enum: [funds_confirmed, funds_failed, transfer_sent]
+                event_id: { type: string, description: Idempotence }
+      responses:
+        '200': { description: "Webhook reçu — applied=false si rejoué" }
+        '401': { description: Signature ou horodatage invalide }
+        '404': { description: Référence inconnue }
+
+  # ------------------------------------------------------------------
+  # Back-office
+  # ------------------------------------------------------------------
+  /providers/pending:
+    get:
+      tags: [Back-office]
+      summary: Profils prestataires en attente (providers.validate)
+      responses:
+        '200': { description: Liste }
+
+  /providers/profiles/{id}:
+    get:
+      tags: [Back-office]
+      summary: Profil prestataire détaillé
+      parameters: [{ name: id, in: path, required: true, schema: { type: integer } }]
+      responses:
+        '200': { description: Profil }
+
+  /providers/profiles/{id}/approve:
+    put:
+      tags: [Back-office]
+      summary: Valider un prestataire
+      parameters: [{ name: id, in: path, required: true, schema: { type: integer } }]
+      responses:
+        '200': { description: Validé }
+
+  /providers/profiles/{id}/reject:
+    put:
+      tags: [Back-office]
+      summary: Rejeter un prestataire (motif requis)
+      parameters: [{ name: id, in: path, required: true, schema: { type: integer } }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [reason]
+              properties:
+                reason: { type: string }
+      responses:
+        '200': { description: Rejeté }
+
+  /provider/identity-document:
+    post:
+      tags: [Back-office]
+      summary: Déposer sa pièce d'identité (privé)
+      requestBody:
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              properties:
+                document: { type: string, format: binary }
+      responses:
+        '201': { description: Document déposé }
+
+  /providers/profiles/{id}/identity-document:
+    get:
+      tags: [Back-office]
+      summary: Télécharger la pièce d'identité (providers.validate)
+      parameters: [{ name: id, in: path, required: true, schema: { type: integer } }]
+      responses:
+        '200': { description: Fichier }
+
+  /alerts:
+    get:
+      tags: [Back-office]
+      summary: Liste des alertes de modération (alerts.manage)
+      parameters:
+        - { name: status, in: query, schema: { type: string } }
+        - { name: type, in: query, schema: { type: string } }
+      responses:
+        '200': { description: Liste paginée }
+
+  /alerts/{id}:
+    put:
+      tags: [Back-office]
+      summary: Traiter une alerte
+      parameters: [{ name: id, in: path, required: true, schema: { type: integer } }]
+      responses:
+        '200': { description: Alerte mise à jour }
+
+  /missions/{missionId}/disputes:
+    post:
+      tags: [Back-office]
+      summary: Ouvrir un litige mission (participants)
+      parameters: [{ name: missionId, in: path, required: true, schema: { type: integer } }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [reason]
+              properties:
+                reason: { type: string, minLength: 10, maxLength: 2000 }
+      responses:
+        '201': { description: Litige ouvert }
+        '409': { description: Litige déjà ouvert }
+    get:
+      tags: [Back-office]
+      summary: Litiges d'une mission (participants)
+      parameters: [{ name: missionId, in: path, required: true, schema: { type: integer } }]
+      responses:
+        '200': { description: Liste }
+
+  /disputes:
+    get:
+      tags: [Back-office]
+      summary: Tous les litiges (disputes.manage)
+      parameters:
+        - { name: status, in: query, schema: { type: string, enum: [ouverte, en_cours, resolue] } }
+      responses:
+        '200': { description: Liste paginée }
+
+  /disputes/{id}:
+    put:
+      tags: [Back-office]
+      summary: Faire évoluer un litige (disputes.manage)
+      parameters: [{ name: id, in: path, required: true, schema: { type: integer } }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [status]
+              properties:
+                status: { type: string, enum: [en_cours, resolue] }
+                resolution: { type: string }
+      responses:
+        '200': { description: Mis à jour }
+
+  /supervision:
+    get:
+      tags: [Back-office]
+      summary: Tableau de supervision agrégé (dashboard.view)
+      responses:
+        '200':
+          description: Indicateurs users/requests/missions/payments/alerts/disputes/detections
+
+  # ------------------------------------------------------------------
+  # Notifications push
+  # ------------------------------------------------------------------
+  /push-subscriptions:
+    post:
+      tags: [Notifications]
+      summary: Enregistrer un abonnement Web Push
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [endpoint, keys]
+              properties:
+                endpoint: { type: string, format: uri }
+                keys:
+                  type: object
+                  properties:
+                    p256dh: { type: string }
+                    auth: { type: string }
+      responses:
+        '201': { description: Abonnement enregistré }
+    get:
+      tags: [Notifications]
+      summary: Mes abonnements
+      responses:
+        '200': { description: Liste }
+
+  /push-subscriptions/{id}:
+    delete:
+      tags: [Notifications]
+      summary: Supprimer un abonnement
+      parameters: [{ name: id, in: path, required: true, schema: { type: integer } }]
+      responses:
+        '200': { description: Supprimé }
+
+  # ------------------------------------------------------------------
+  # Avis
+  # ------------------------------------------------------------------
+  /missions/{missionId}/reviews:
+    post:
+      tags: [Avis]
+      summary: Noter une mission terminée (requests.update)
+      parameters: [{ name: missionId, in: path, required: true, schema: { type: integer } }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [rating]
+              properties:
+                rating: { type: integer, minimum: 1, maximum: 5 }
+                comment: { type: string }
+      responses:
+        '201': { description: Avis créé }
+        '409': { description: Mission non terminée / avis existant }
+
+  /missions/{missionId}/review:
+    get:
+      tags: [Avis]
+      summary: Consulter l'avis d'une mission
+      parameters: [{ name: missionId, in: path, required: true, schema: { type: integer } }]
+      responses:
+        '200': { description: Avis }
+        '404': { description: Aucun avis }
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: Sanctum token
+    pspSignature:
+      type: apiKey
+      in: header
+      name: X-PSP-Signature
+      description: HMAC-SHA256(timestamp + "." + body, PSP_WEBHOOK_SECRET)
+
+  parameters:
+    Id:
+      name: id
+      in: path
+      required: true
+      schema: { type: integer }
+
+  responses:
+    ValidationError:
+      description: Erreurs de validation
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              message: { type: string }
+              errors: { type: object, additionalProperties: { type: array, items: { type: string } } }
+
+  schemas:
+    User:
+      type: object
+      properties:
+        id: { type: integer }
+        name: { type: string }
+        email: { type: string, format: email, description: Masqué dans les réponses publiques }
+        roles:
+          type: array
+          items:
+            type: object
+            properties:
+              slug: { type: string }
+        created_at: { type: string, format: date-time }
+
+    ServiceRequestInput:
+      type: object
+      required: [type, title, description]
+      properties:
+        type: { type: string, enum: [course, service, maison, construction] }
+        title: { type: string, maxLength: 150 }
+        description: { type: string, maxLength: 5000 }
+        items:
+          type: array
+          description: Articles (course)
+          items:
+            type: object
+            properties:
+              name: { type: string }
+              quantity: { type: integer }
+              estimated_price: { type: integer }
+        budget_plafond: { type: integer, description: FCFA }
+        course_location: { type: string }
+        course_deadline: { type: string, format: date }
+        service_category: { type: string }
+        service_appointment: { type: string, format: date-time }
+        house_address: { type: string, description: Masquée jusqu'au choix }
+        house_period: { type: object }
+        construction_location: { type: string }
+
+    Payment:
+      type: object
+      properties:
+        id: { type: integer }
+        mission_id: { type: integer }
+        amount: { type: integer, description: FCFA (XOF) }
+        milestone: { type: string, nullable: true }
+        status:
+          type: string
+          enum: [initie, attente_fonds, sequestre, versement_envoye, attente_confirmation, cloture, echoue, conteste, rembourse]
+        reference: { type: string }
+        paid_at: { type: string, format: date-time, nullable: true }
+        released_at: { type: string, format: date-time, nullable: true }
+        refunded_at: { type: string, format: date-time, nullable: true }
+        receipt_reference: { type: string, nullable: true }
+        entries:
+          type: array
+          description: Journal immuable
+          items:
+            type: object
+            properties:
+              type: { type: string }
+              from_status: { type: string, nullable: true }
+              to_status: { type: string }
+              actor_type: { type: string, nullable: true }
+              reference: { type: string, nullable: true }
+              created_at: { type: string, format: date-time }
+
+    Mission:
+      type: object
+      properties:
+        id: { type: integer }
+        status:
+          type: string
+          enum: [en_attente, en_cours, en_route, attente_confirmation, livree, terminee, annulee]
+        provider_id: { type: integer }
+        started_at: { type: string, format: date-time, nullable: true }
+        completed_at: { type: string, format: date-time, nullable: true }
