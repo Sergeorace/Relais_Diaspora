@@ -91,8 +91,9 @@ class CallTokenTest extends TestCase
 
         $response->assertOk()
             ->assertJsonPath('data.room', "mission-{$mission->id}")
-            ->assertJsonPath('data.identity', (string) $client->id)
-            ->assertJsonPath('data.url', 'ws://localhost:7880');
+            ->assertJsonPath('data.identity', "m{$mission->id}-client")
+            ->assertJsonPath('data.url', 'ws://localhost:7880')
+            ->assertJsonPath('data.expires_in', 300);
 
         $token = $response->json('data.token');
 
@@ -104,10 +105,17 @@ class CallTokenTest extends TestCase
         );
 
         $this->assertSame('test-api-key', $payload->iss);
-        $this->assertSame((string) $client->id, $payload->sub);
+        // Identité pseudonyme : ni l'id utilisateur ni son nom réel.
+        $this->assertSame("m{$mission->id}-client", $payload->sub);
+        $this->assertSame('Client', $payload->name);
+        $this->assertNotSame((string) $client->id, $payload->sub);
+        $this->assertNotSame($client->name, $payload->name);
         $this->assertTrue($payload->video->roomJoin);
         $this->assertSame("mission-{$mission->id}", $payload->video->room);
+        $this->assertFalse($payload->video->roomRecord);
+        $this->assertFalse($payload->video->recorder);
         $this->assertGreaterThan(time(), $payload->exp);
+        $this->assertLessThanOrEqual(time() + 310, $payload->exp);
     }
 
     public function test_provider_can_get_call_token(): void
@@ -118,7 +126,8 @@ class CallTokenTest extends TestCase
 
         $this->postJson("/api/missions/{$mission->id}/call/token")
             ->assertOk()
-            ->assertJsonPath('data.room', "mission-{$mission->id}");
+            ->assertJsonPath('data.room', "mission-{$mission->id}")
+            ->assertJsonPath('data.identity', "m{$mission->id}-provider");
     }
 
     public function test_outsider_cannot_get_call_token(): void

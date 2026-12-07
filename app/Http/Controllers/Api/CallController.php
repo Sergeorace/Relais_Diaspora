@@ -36,10 +36,18 @@ class CallController extends Controller
 
         $room = "mission-{$mission->id}";
 
+        // Identité pseudonyme : ni le nom réel ni l'identifiant
+        // interne de l'utilisateur ne sont exposés aux autres
+        // participants (CDC section 04).
+        $isClient = $mission->serviceRequest->user_id === $user->id;
+        $role = $isClient ? 'client' : 'provider';
+        $identity = "m{$mission->id}-{$role}";
+        $displayName = $isClient ? 'Client' : 'Prestataire';
+
         try {
             $token = app(LiveKitTokenService::class)->createAccessToken(
-                (string) $user->id,
-                $user->name,
+                $identity,
+                $displayName,
                 $room
             );
         } catch (RuntimeException) {
@@ -54,8 +62,8 @@ class CallController extends Controller
                 'token' => $token,
                 'url' => config('livekit.url'),
                 'room' => $room,
-                'identity' => (string) $user->id,
-                'expires_in' => 3600,
+                'identity' => $identity,
+                'expires_in' => (int) config('livekit.token_ttl', 300),
             ],
         ]);
     }
