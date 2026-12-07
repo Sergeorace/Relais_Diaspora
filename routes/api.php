@@ -138,6 +138,13 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::get('/requests/{id}/address', [ServiceRequestController::class, 'address'])
         ->middleware('permission:requests.view');
 
+    // Déclaration "en route" par le prestataire
+    Route::put('/missions/{missionId}/en-route', [MissionController::class, 'enRoute'])
+        ->middleware('permission:services.manage');
+
+    // Annulation de la mission par le client ou le prestataire
+    Route::put('/missions/{missionId}/cancel', [MissionController::class, 'cancel']);
+
     // Confirmation finale de la mission par le client
     Route::put('/missions/{missionId}/confirm', [MissionController::class, 'confirm'])
         ->middleware('permission:requests.update');

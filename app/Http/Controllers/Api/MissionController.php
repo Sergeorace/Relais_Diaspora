@@ -85,7 +85,7 @@ class MissionController extends Controller
                 ->lockForUpdate()
                 ->firstOrFail();
 
-            if ($mission->status !== 'en_cours') {
+            if (!in_array($mission->status, ['en_cours', 'en_route'], true)) {
                 abort(409, 'Seule une mission en cours peut être terminée.');
             }
 
@@ -108,6 +108,77 @@ class MissionController extends Controller
         return response()->json([
             'message' => 'Preuve enregistrée et mission terminée. En attente du code de remise du client.',
             'data' => $mission->load('provider:id,name'),
+        ]);
+    }
+
+    /**
+     * Le prestataire déclare être en route.
+     */
+    public function enRoute(Request $request, int $missionId)
+    {
+        $mission = DB::transaction(function () use ($request, $missionId) {
+            $mission = Mission::whereKey($missionId)
+                ->where('provider_id', $request->user()->id)
+                ->lockForUpdate()
+                ->firstOrFail();
+
+            if ($mission->status !== 'en_cours') {
+                abort(409, 'Seule une mission en cours peut passer en route.');
+            }
+
+            $mission->update([
+                'status' => 'en_route',
+            ]);
+
+            return $mission;
+        });
+
+        return response()->json([
+            'message' => 'Mission en route.',
+            'data' => $mission->load('provider:id,name'),
+        ]);
+    }
+
+    /**
+     * Annulation par le client propriétaire ou le prestataire,
+     * uniquement avant le dépôt de la preuve.
+     */
+    public function cancel(Request $request, int $missionId)
+    {
+        $mission = DB::transaction(function () use ($request, $missionId) {
+            $mission = Mission::with('serviceRequest')
+                ->whereKey($missionId)
+                ->lockForUpdate()
+                ->firstOrFail();
+
+            $user = $request->user();
+
+            $isOwner = $mission->serviceRequest->user_id === $user->id;
+            $isProvider = $mission->provider_id === $user->id;
+
+            abort_unless($isOwner || $isProvider, 404);
+
+            if (!in_array($mission->status, ['en_attente', 'en_cours', 'en_route'], true)) {
+                abort(409, 'Cette mission ne peut plus être annulée.');
+            }
+
+            $mission->update([
+                'status' => 'annulee',
+            ]);
+
+            $mission->serviceRequest()->update([
+                'status' => 'annulee',
+            ]);
+
+            return $mission;
+        });
+
+        return response()->json([
+            'message' => 'Mission annulée.',
+            'data' => $mission->load([
+                'serviceRequest',
+                'provider:id,name',
+            ]),
         ]);
     }
 
