@@ -35,7 +35,19 @@ class ServiceRequest extends Model
         'course_deadline',
         'service_category',
         'service_appointment',
+        'house_address',
+        'house_period_start',
+        'house_period_end',
         'status',
+    ];
+
+    /**
+     * L'adresse de la maison n'est jamais sérialisée automatiquement :
+     * elle n'est accessible que via l'endpoint dédié après le choix
+     * du prestataire.
+     */
+    protected $hidden = [
+        'house_address',
     ];
 
     protected function casts(): array
@@ -44,6 +56,8 @@ class ServiceRequest extends Model
             'budget_plafond' => 'integer',
             'course_deadline' => 'datetime',
             'service_appointment' => 'datetime',
+            'house_period_start' => 'date',
+            'house_period_end' => 'date',
         ];
     }
 
@@ -75,5 +89,15 @@ class ServiceRequest extends Model
     public function isService(): bool
     {
         return $this->type === self::TYPE_SERVICE;
+    }
+
+    public function isMaison(): bool
+    {
+        return $this->type === self::TYPE_MAISON;
+    }
+
+    public function isConstruction(): bool
+    {
+        return $this->type === self::TYPE_CONSTRUCTION;
     }
 }

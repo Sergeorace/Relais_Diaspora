@@ -4,6 +4,7 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 
 class Mission extends Model
@@ -92,5 +93,13 @@ class Mission extends Model
     public function review(): HasOne
     {
         return $this->hasOne(Review::class);
+    }
+
+    /**
+     * Rapports photo déposés pendant une mission de maison.
+     */
+    public function houseReports(): HasMany
+    {
+        return $this->hasMany(HouseReport::class);
     }
 }

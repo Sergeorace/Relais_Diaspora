@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\Api\CourseReceiptController;
+use App\Http\Controllers\Api\HouseReportController;
 use App\Http\Controllers\Api\MissionReportController;
 use App\Http\Controllers\Api\ProviderIdentityDocumentController;
 use App\Http\Controllers\Api\AuthController;
@@ -99,6 +100,29 @@ Route::middleware('auth:sanctum')->group(function () {
 
     // Consultation du compte rendu par le client propriétaire de la demande
     Route::get('/missions/{missionId}/report', [MissionReportController::class, 'show'])
+        ->middleware('permission:requests.view');
+
+    // Dépôt d'un rapport photo par le gardien (missions de type maison)
+    Route::post('/missions/{missionId}/house-reports', [HouseReportController::class, 'store'])
+        ->middleware([
+            'permission:services.manage',
+            'throttle:20,1',
+        ]);
+
+    // Liste des rapports photo par le client propriétaire
+    Route::get('/missions/{missionId}/house-reports', [HouseReportController::class, 'index'])
+        ->middleware('permission:requests.view');
+
+    // Photo d'un rapport, réservée au client propriétaire
+    Route::get('/missions/{missionId}/house-reports/{reportId}/photo', [HouseReportController::class, 'photo'])
+        ->middleware('permission:requests.view');
+
+    // Liste des demandes ouvertes pour les candidatures des prestataires
+    Route::get('/requests/open', [ServiceRequestController::class, 'open'])
+        ->middleware('permission:requests.view');
+
+    // Adresse d'une maison, révélée après le choix du prestataire
+    Route::get('/requests/{id}/address', [ServiceRequestController::class, 'address'])
         ->middleware('permission:requests.view');
 
     // Confirmation finale de la mission par le client

@@ -23,6 +23,11 @@ class ServiceRequestController extends Controller
             'service_category',
             'service_appointment',
         ],
+        ServiceRequest::TYPE_MAISON => [
+            'house_address',
+            'house_period_start',
+            'house_period_end',
+        ],
     ];
 
     /**
@@ -51,7 +56,27 @@ class ServiceRequestController extends Controller
             ];
         }
 
+        if ($type === ServiceRequest::TYPE_MAISON) {
+            return [
+                'house_address' => [$presence, 'string', 'max:255'],
+                'house_period_start' => [$presence, 'date'],
+                'house_period_end' => [$presence, 'date'],
+            ];
+        }
+
         return [];
+    }
+
+    /**
+     * Vérifier la cohérence de la période de gardiennage.
+     */
+    private function housePeriodIsValid(?string $start, ?string $end): bool
+    {
+        if (!$start || !$end) {
+            return true;
+        }
+
+        return strtotime($end) > strtotime($start);
     }
 
     /**
@@ -140,6 +165,20 @@ class ServiceRequestController extends Controller
         ] + $this->typeRules($serviceRequest->type, false)
             + $this->prohibitedRulesFor($serviceRequest->type));
 
+        if ($serviceRequest->isMaison()) {
+            $start = $validated['house_period_start']
+                ?? $serviceRequest->house_period_start?->toDateString();
+            $end = $validated['house_period_end']
+                ?? $serviceRequest->house_period_end?->toDateString();
+
+            if (!$this->housePeriodIsValid($start, $end)) {
+                return response()->json([
+                    'message' => 'La date de fin de période doit être postérieure à la date de début.',
+                    'errors' => ['house_period_end' => ['Date de fin invalide.']],
+                ], 422);
+            }
+        }
+
         DB::transaction(function () use ($serviceRequest, $validated) {
             $items = $validated['items'] ?? null;
             unset($validated['items']);
@@ -191,6 +230,19 @@ class ServiceRequestController extends Controller
             is_string($type) ? $type : ''
         ));
 
+        if (
+            $type === ServiceRequest::TYPE_MAISON &&
+            !$this->housePeriodIsValid(
+                $validated['house_period_start'] ?? null,
+                $validated['house_period_end'] ?? null
+            )
+        ) {
+            return response()->json([
+                'message' => 'La date de fin de période doit être postérieure à la date de début.',
+                'errors' => ['house_period_end' => ['Date de fin invalide.']],
+            ], 422);
+        }
+
         $serviceRequest = DB::transaction(function () use ($request, $validated) {
             $items = $validated['items'] ?? null;
             unset($validated['items']);
@@ -210,6 +262,64 @@ class ServiceRequestController extends Controller
             'message' => 'Demande créée avec succès.',
             'data' => $serviceRequest->load('items'),
         ], 201);
+    }
+
+    /**
+     * Lister les demandes ouvertes, pour permettre aux prestataires
+     * de candidater. L'adresse des maisons n'y figure jamais.
+     */
+    public function open(Request $request)
+    {
+        $query = ServiceRequest::with('items')
+            ->where('status', 'ouverte')
+            ->latest();
+
+        $type = $request->query('type');
+
+        if ($type !== null) {
+            abort_unless(
+                in_array($type, ServiceRequest::TYPES, true),
+                422,
+                'Type de demande invalide.'
+            );
+
+            $query->where('type', $type);
+        }
+
+        return response()->json([
+            'message' => 'Demandes ouvertes.',
+            'data' => $query->get(),
+        ]);
+    }
+
+    /**
+     * Révéler l'adresse d'une maison : uniquement au client
+     * propriétaire ou au prestataire déjà choisi (mission créée).
+     */
+    public function address(Request $request, int $id)
+    {
+        $serviceRequest = ServiceRequest::findOrFail($id);
+
+        abort_unless($serviceRequest->isMaison(), 404);
+
+        $user = $request->user();
+
+        $isOwner = $serviceRequest->user_id === $user->id;
+
+        $isAssignedProvider = $serviceRequest->missions()
+            ->where('provider_id', $user->id)
+            ->exists();
+
+        abort_unless($isOwner || $isAssignedProvider, 404);
+
+        abort_unless($serviceRequest->house_address, 404);
+
+        return response()->json([
+            'message' => 'Adresse de la maison.',
+            'data' => [
+                'address' => $serviceRequest->house_address,
+            ],
+        ]);
     }
 
     /**
