@@ -10,21 +10,60 @@ use Illuminate\Support\Facades\DB;
 class ServiceRequestController extends Controller
 {
     /**
-     * Règles de validation communes aux champs d'une course.
+     * Champs propres à chaque type de demande.
      */
-    private function courseRules(bool $required): array
+    private const TYPE_FIELDS = [
+        ServiceRequest::TYPE_COURSE => [
+            'budget_plafond',
+            'course_location',
+            'course_deadline',
+            'items',
+        ],
+        ServiceRequest::TYPE_SERVICE => [
+            'service_category',
+            'service_appointment',
+        ],
+    ];
+
+    /**
+     * Règles de validation des champs spécifiques à un type.
+     */
+    private function typeRules(string $type, bool $required): array
     {
         $presence = $required ? 'required' : 'sometimes';
 
-        return [
-            'budget_plafond' => [$presence, 'integer', 'min:1'],
-            'course_location' => [$presence, 'string', 'max:255'],
-            'course_deadline' => [$presence, 'date', 'after_or_equal:today'],
-            'items' => [$presence, 'array', 'min:1', 'max:50'],
-            'items.*.name' => ['required', 'string', 'max:255'],
-            'items.*.quantity' => ['nullable', 'integer', 'min:1', 'max:10000'],
-            'items.*.details' => ['nullable', 'string', 'max:1000'],
-        ];
+        if ($type === ServiceRequest::TYPE_COURSE) {
+            return [
+                'budget_plafond' => [$presence, 'integer', 'min:1'],
+                'course_location' => [$presence, 'string', 'max:255'],
+                'course_deadline' => [$presence, 'date', 'after_or_equal:today'],
+                'items' => [$presence, 'array', 'min:1', 'max:50'],
+                'items.*.name' => ['required', 'string', 'max:255'],
+                'items.*.quantity' => ['nullable', 'integer', 'min:1', 'max:10000'],
+                'items.*.details' => ['nullable', 'string', 'max:1000'],
+            ];
+        }
+
+        if ($type === ServiceRequest::TYPE_SERVICE) {
+            return [
+                'service_category' => [$presence, 'string', 'max:100'],
+                'service_appointment' => [$presence, 'date', 'after_or_equal:today'],
+            ];
+        }
+
+        return [];
+    }
+
+    /**
+     * Champs spécifiques aux autres types : interdits pour ce type.
+     */
+    private function prohibitedRulesFor(string $type): array
+    {
+        $all = array_merge(...array_values(self::TYPE_FIELDS));
+
+        $foreign = array_diff($all, self::TYPE_FIELDS[$type] ?? []);
+
+        return array_fill_keys($foreign, ['prohibited']);
     }
 
     /**
@@ -95,23 +134,11 @@ class ServiceRequestController extends Controller
             ], 409);
         }
 
-        $rules = [
+        $validated = $request->validate([
             'title' => ['sometimes', 'required', 'string', 'max:255'],
             'description' => ['sometimes', 'required', 'string'],
-        ];
-
-        if ($serviceRequest->isCourse()) {
-            $rules += $this->courseRules(false);
-        } else {
-            $rules += [
-                'budget_plafond' => ['prohibited'],
-                'course_location' => ['prohibited'],
-                'course_deadline' => ['prohibited'],
-                'items' => ['prohibited'],
-            ];
-        }
-
-        $validated = $request->validate($rules);
+        ] + $this->typeRules($serviceRequest->type, false)
+            + $this->prohibitedRulesFor($serviceRequest->type));
 
         DB::transaction(function () use ($serviceRequest, $validated) {
             $items = $validated['items'] ?? null;
@@ -151,18 +178,18 @@ class ServiceRequestController extends Controller
      */
     public function store(Request $request)
     {
+        $type = $request->input('type');
+
         $validated = $request->validate([
             'type' => ['required', 'string', 'in:'.implode(',', ServiceRequest::TYPES)],
             'title' => ['required', 'string', 'max:255'],
             'description' => ['required', 'string'],
-        ] + ($request->input('type') === ServiceRequest::TYPE_COURSE
-            ? $this->courseRules(true)
-            : [
-                'budget_plafond' => ['prohibited'],
-                'course_location' => ['prohibited'],
-                'course_deadline' => ['prohibited'],
-                'items' => ['prohibited'],
-            ]));
+        ] + $this->typeRules(
+            is_string($type) ? $type : '',
+            true
+        ) + $this->prohibitedRulesFor(
+            is_string($type) ? $type : ''
+        ));
 
         $serviceRequest = DB::transaction(function () use ($request, $validated) {
             $items = $validated['items'] ?? null;

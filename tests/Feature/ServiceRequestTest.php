@@ -135,17 +135,24 @@ class ServiceRequestTest extends TestCase
             ->assertJsonValidationErrors('items');
     }
 
+    private function validServicePayload(): array
+    {
+        return [
+            'type' => 'service',
+            'title' => 'Garde de maison',
+            'description' => 'Surveillance de la maison pendant mon absence.',
+            'service_category' => 'Gardiennage',
+            'service_appointment' => now()->addDays(2)->toDateTimeString(),
+        ];
+    }
+
     public function test_client_can_create_service_request_without_course_fields(): void
     {
         $client = $this->createUserWithRole('client');
 
         Sanctum::actingAs($client);
 
-        $response = $this->postJson('/api/requests', [
-            'type' => 'service',
-            'title' => 'Garde de maison',
-            'description' => 'Surveillance de la maison pendant mon absence.',
-        ]);
+        $response = $this->postJson('/api/requests', $this->validServicePayload());
 
         $response->assertCreated()
             ->assertJsonPath('data.type', 'service');
@@ -157,12 +164,10 @@ class ServiceRequestTest extends TestCase
 
         Sanctum::actingAs($client);
 
-        $response = $this->postJson('/api/requests', [
-            'type' => 'service',
-            'title' => 'Garde de maison',
-            'description' => 'Surveillance de la maison pendant mon absence.',
-            'budget_plafond' => 10000,
-        ]);
+        $payload = $this->validServicePayload();
+        $payload['budget_plafond'] = 10000;
+
+        $response = $this->postJson('/api/requests', $payload);
 
         $response->assertUnprocessable()
             ->assertJsonValidationErrors('budget_plafond');
@@ -225,11 +230,7 @@ class ServiceRequestTest extends TestCase
 
         $this->postJson('/api/requests', $this->validCoursePayload())->assertCreated();
 
-        $this->postJson('/api/requests', [
-            'type' => 'service',
-            'title' => 'Garde de maison',
-            'description' => 'Surveillance de la maison.',
-        ])->assertCreated();
+        $this->postJson('/api/requests', $this->validServicePayload())->assertCreated();
 
         $response = $this->getJson('/api/requests?type=course');
 

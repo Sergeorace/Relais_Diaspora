@@ -33,6 +33,8 @@ class ServiceRequest extends Model
         'budget_plafond',
         'course_location',
         'course_deadline',
+        'service_category',
+        'service_appointment',
         'status',
     ];
 
@@ -41,6 +43,7 @@ class ServiceRequest extends Model
         return [
             'budget_plafond' => 'integer',
             'course_deadline' => 'datetime',
+            'service_appointment' => 'datetime',
         ];
     }
 
@@ -67,5 +70,10 @@ class ServiceRequest extends Model
     public function isCourse(): bool
     {
         return $this->type === self::TYPE_COURSE;
+    }
+
+    public function isService(): bool
+    {
+        return $this->type === self::TYPE_SERVICE;
     }
 }
