@@ -1,14 +1,32 @@
 <?php
 
-declare(strict_types=1);
-
+use App\Models\Mission;
 use Illuminate\Support\Facades\Broadcast;
 
-Broadcast::channel('missions.{missionId}', function ($user, int $missionId): bool {
-    return \App\Modules\Requests\Infrastructure\Models\Mission::where('id', $missionId)
-        ->where(function ($query) use ($user): void {
-            $query->where('client_id', $user->id)
-                ->orWhere('intervenant_id', $user->id);
-        })
-        ->exists() || $user->isStaff();
+/*
+|--------------------------------------------------------------------------
+| Canaux de broadcast
+|--------------------------------------------------------------------------
+|
+| Le chat est privé : seuls le client propriétaire de la demande et le
+| prestataire assigné à la mission peuvent s'abonner au canal.
+|
+*/
+
+Broadcast::channel('App.Models.User.{id}', function ($user, $id) {
+    return (string) $user->id === (string) $id;
 });
+
+Broadcast::channel('mission.{id}', function ($user, string $id) {
+    $mission = Mission::with('serviceRequest')->find((int) $id);
+
+    if (!$mission) {
+        return false;
+    }
+
+    return $mission->provider_id === $user->id
+        || $mission->serviceRequest->user_id === $user->id;
+});
+
+// Endpoint d'authentification broadcasting pour les clients API (Sanctum).
+Broadcast::routes(['prefix' => 'api', 'middleware' => ['auth:sanctum']]);

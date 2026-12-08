@@ -1,58 +1,93 @@
-<p align="center"><a href="https://laravel.com" target="_blank"><img src="https://raw.githubusercontent.com/laravel/art/master/logo-lockup/5%20SVG/2%20CMYK/1%20Full%20Color/laravel-logolockup-cmyk-red.svg" width="400" alt="Laravel Logo"></a></p>
+# Relais Diaspora — API Backend
 
-<p align="center">
-<a href="https://github.com/laravel/framework/actions"><img src="https://github.com/laravel/framework/workflows/tests/badge.svg" alt="Build Status"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/dt/laravel/framework" alt="Total Downloads"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/v/laravel/framework" alt="Latest Stable Version"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/l/laravel/framework" alt="License"></a>
-</p>
+Backend Laravel 13 (PHP 8.6) de la plateforme Relais Diaspora :
+missions de services entre clients et prestataires de la diaspora,
+avec paiement séquestré, chat temps réel, appel audio/vidéo et
+modération.
 
-## About Laravel
+## Fonctionnalités (cahier des charges)
 
-Laravel is a web application framework with expressive, elegant syntax. We believe development must be an enjoyable and creative experience to be truly fulfilling. Laravel takes the pain out of development by easing common tasks used in many web projects, such as:
+| # | Fonctionnalité | Branche |
+|---|----------------|---------|
+| F1 | Comptes : inscription, OTP, rôles, validation intervenants | `serge/relais-diaspora-api` |
+| F2 | Courses : articles, budget plafond, lieu, délai, reçu privé | `feature/F2-courses` |
+| F3 | Services : catégorie, rendez-vous, compte rendu | `feature/F3-services` |
+| F4 | Maisons vides : adresse masquée, candidatures, rapports photo | `feature/F4-maisons` |
+| F5 | Construction : lieu du chantier, preuves photo datées | `feature/F5-construction` |
+| F6 | Offres : prix/délai, choix client | `feature/F6-offres` |
+| F7 | Suivi : cycle de vie complet, preuve, code remise | `feature/F7-suivi`, `feature/F7-suivi-etats` |
+| F8 | Remise : code à usage unique (inclus F7) | `feature/F7-suivi` |
+| F9 | Chat : Reverb, canal privé `mission.{id}`, historique | `feature/F9-chat` |
+| F10 | Détection de contacts : masquage, alerte, restriction, corpus | `feature/F10-detection`, `feature/F10-corpus-detection` |
+| F11 | Appel audio/vidéo LiveKit : jeton court, pseudonyme | `feature/F11-appel-audio`, `feature/F11-appel-durcissement` |
+| F12 | Paiement séquestré : machine à états, webhook HMAC, OTP, litiges | `feature/F12-paiement`, `feature/F12-paiement-cycle`, `feature/F16-jalons` |
+| F13 | Back-office : alertes et litiges | `feature/F13-backoffice` |
+| F14 | PWA : manifest + service worker | `feature/F14-pwa` |
+| F15 | Notifications Web Push (VAPID) | `feature/F15-push` |
+| F16 | Avis et paiements par jalon | `feature/F16-jalons` |
+| F17 | Bonus : classifieur Python, appel vidéo, supervision | `feature/F17-bonus` |
 
-- [Simple, fast routing engine](https://laravel.com/docs/routing).
-- [Powerful dependency injection container](https://laravel.com/docs/container).
-- Multiple back-ends for [session](https://laravel.com/docs/session) and [cache](https://laravel.com/docs/cache) storage.
-- Expressive, intuitive [database ORM](https://laravel.com/docs/eloquent).
-- Database agnostic [schema migrations](https://laravel.com/docs/migrations).
-- [Robust background job processing](https://laravel.com/docs/queues).
-- [Real-time event broadcasting](https://laravel.com/docs/broadcasting).
+## Installation
 
-Laravel is accessible, powerful, and provides tools required for large, robust applications.
-
-## Learning Laravel
-
-Laravel has the most extensive and thorough [documentation](https://laravel.com/docs) and video tutorial library of all modern web application frameworks, making it a breeze to get started with the framework.
-
-In addition, [Laracasts](https://laracasts.com) contains thousands of video tutorials on a range of topics including Laravel, modern PHP, unit testing, and JavaScript. Boost your skills by digging into our comprehensive video library.
-
-You can also watch bite-sized lessons with real-world projects on [Laravel Learn](https://laravel.com/learn), where you will be guided through building a Laravel application from scratch while learning PHP fundamentals.
-
-## Agentic Development
-
-Laravel's predictable structure and conventions make it ideal for AI coding agents like Claude Code, Cursor, and GitHub Copilot. Install [Laravel Boost](https://laravel.com/docs/ai) to supercharge your AI workflow:
+Prérequis : PHP 8.6+, Composer, PostgreSQL 18, Node.js (optionnel, assets).
 
 ```bash
-composer require laravel/boost --dev
-
-php artisan boost:install
+composer install
+cp .env.example .env
+php artisan key:generate
+# Renseigner .env : DB_*, Sanctum, Reverb, LiveKit, VAPID, PSP_*
+php artisan migrate --seed
+php artisan serve
 ```
 
-Boost provides your agent 15+ tools and skills that help agents build Laravel applications while following best practices.
+### Temps réel (Reverb)
 
-## Contributing
+```bash
+php artisan reverb:start
+```
 
-Thank you for considering contributing to the Laravel framework! The contribution guide can be found in the [Laravel documentation](https://laravel.com/docs/contributions).
+Variables : `REVERB_APP_ID`, `REVERB_APP_KEY`, `REVERB_APP_SECRET`,
+`REVERB_HOST`, `REVERB_PORT`, `REVERB_SCHEME` (voir `.env.example`).
 
-## Code of Conduct
+### Tests
 
-In order to ensure that the Laravel community is welcoming to all, please review and abide by the [Code of Conduct](https://laravel.com/docs/contributions#code-of-conduct).
+```bash
+php artisan test          # suite complète (sqlite :memory:)
+php artisan test --filter=PaymentCycleTest
+```
 
-## Security Vulnerabilities
+### Classifieur Python (bonus F17)
 
-If you discover a security vulnerability within Laravel, please send an e-mail to Taylor Otwell via [taylor@laravel.com](mailto:taylor@laravel.com). All security vulnerabilities will be promptly addressed.
+```bash
+cd ml
+pip install -r requirements.txt
+python contact_classifier.py --eval   # rappel / précision du corpus
+```
 
-## License
+## Variables d'environnement principales
 
-The Laravel framework is open-sourced software licensed under the [MIT license](https://opensource.org/licenses/MIT).
+| Variable | Rôle |
+|----------|------|
+| `DB_*` | PostgreSQL |
+| `SANCTUM_STATEFUL_DOMAINS` | domaines SPA |
+| `REVERB_*` | serveur WebSocket |
+| `LIVEKIT_URL`, `LIVEKIT_API_KEY`, `LIVEKIT_API_SECRET` | appels audio/vidéo |
+| `LIVEKIT_TOKEN_TTL` | durée jeton appel (défaut 300 s) |
+| `LIVEKIT_TURN_*` | relais TURN (côté serveur LiveKit) |
+| `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT` | Web Push |
+| `PSP_WEBHOOK_SECRET` | signature HMAC du webhook paiement |
+| `PAYMENT_SIMULATOR_SCENARIO` | `success` / `failure` / `delay` / `replay` |
+| `PAYMENT_CONFIRMATION_TTL` | durée code OTP paiement (min) |
+| `PAYMENT_DISPUTE_DELAY_HOURS` | délai contestation « non reçu » (défaut 72 h) |
+
+## Documentation API
+
+- [`docs/API.md`](docs/API.md) : endpoints, permissions, cycle de paiement
+- [`docs/openapi.yaml`](docs/openapi.yaml) : contrat OpenAPI 3.0
+  (importable dans Swagger UI, Postman, Insomnia…)
+
+## Points restants
+
+- Docker Compose / conteneurs (exigé par le CDC pour la soutenance)
+- Enregistrement des versions exactes des dépendances (CDC §05)
+- `lang/` : fichiers de traduction non commités (à trier)
