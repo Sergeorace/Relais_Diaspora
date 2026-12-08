@@ -28,7 +28,7 @@ import { OfflineBanner } from './OfflineBanner';
 import { NotificationsPopover } from './NotificationsPopover';
 import { useAppStore } from '../../lib/store';
 import { useNotifications } from '../../hooks/useNotifications';
-import { clearAccessToken } from '../../services/auth';
+import { useLogoutMutation } from '../../modules/auth/api/useAuthQueries';
 import type { UserRole } from '../../types/domain';
 
 interface NavEntry {
@@ -92,12 +92,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const searchQuery = useAppStore((s) => s.searchQuery);
   const setSearchQuery = useAppStore((s) => s.setSearchQuery);
   const { data: notifications = [] } = useNotifications();
-  const setCurrentUser = useAppStore((s) => s.setCurrentUser);
+  const logoutMutation = useLogoutMutation();
   const unreadCount = notifications.filter((n) => !n.read).length;
 
   const handleLogout = async () => {
-    clearAccessToken();
-    setCurrentUser(null);
+    await logoutMutation.mutateAsync();
     navigate('/login');
   };
 
@@ -202,6 +201,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           <button
             type="button"
             onClick={() => void handleLogout()}
+            disabled={logoutMutation.isPending}
             className="flex w-full items-center gap-3 rounded-full border border-white/10 bg-white/5 px-4 py-2 text-xs font-semibold text-neutral-200 transition-colors hover:border-[#f94e06] hover:bg-[#f94e06] hover:text-white cursor-pointer disabled:opacity-60"
           >
             <LogOut className="h-4 w-4 shrink-0" />
@@ -276,6 +276,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             <button
               type="button"
               onClick={() => void handleLogout()}
+              disabled={logoutMutation.isPending}
               aria-label={t('auth.logout')}
               title={t('auth.logout')}
               className="rounded-full border border-black/10 bg-white p-2 text-neutral-700 hover:border-[#f94e06] hover:text-[#f94e06] dark:border-white/15 dark:bg-[#151e18] dark:text-neutral-200 cursor-pointer"
