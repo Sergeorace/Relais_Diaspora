@@ -1,0 +1,51 @@
+@import 'tailwindcss';
+@custom-variant dark (&:where(.dark, .dark *));
+
+@layer base {
+  :root {
+    --rd-bg: #cce5cf;
+    --rd-surface: #ffffff;
+    --rd-ink: #0b0b0b;
+    --rd-accent: #f94e06;
+  }
+
+  .dark {
+    --rd-bg: #0c120e;
+    --rd-surface: #151e18;
+    --rd-ink: #f4f7f5;
+    --rd-accent: #ff5d1a;
+  }
+
+  body {
+    font-family:
+      system-ui,
+      -apple-system,
+      BlinkMacSystemFont,
+      'Segoe UI',
+      Roboto,
+      sans-serif;
+    background-color: var(--rd-bg);
+    color: var(--rd-ink);
+    -webkit-font-smoothing: antialiased;
+  }
+
+  button:focus-visible,
+  a:focus-visible,
+  input:focus-visible,
+  select:focus-visible,
+  textarea:focus-visible {
+    outline: 3px solid #f94e06;
+    outline-offset: 2px;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+      scroll-behavior: auto !important;
+    }
+  }
+}
