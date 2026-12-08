@@ -48,6 +48,12 @@ const CallPage = lazy(() =>
 const PaymentsPage = lazy(() =>
   import('../../modules/payments').then((m) => ({ default: m.PaymentsPage }))
 );
+const ModerationAlertsPage = lazy(() =>
+  import('../../modules/moderation').then((m) => ({ default: m.ModerationAlertsPage }))
+);
+const DisputesPage = lazy(() =>
+  import('../../modules/moderation').then((m) => ({ default: m.DisputesPage }))
+);
 
 function RouteFallback() {
   return (
@@ -181,6 +187,22 @@ export function AppRoutes() {
           element={
             <ProtectedRoute allowedRoles={['client', 'intervenant', 'admin']}>
               <PaymentsPage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/moderation"
+          element={
+            <ProtectedRoute allowedRoles={['responsable', 'admin']}>
+              <ModerationAlertsPage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/moderation/disputes"
+          element={
+            <ProtectedRoute allowedRoles={['responsable', 'admin']}>
+              <DisputesPage />
             </ProtectedRoute>
           }
         />
