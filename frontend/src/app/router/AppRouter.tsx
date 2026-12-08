@@ -45,6 +45,9 @@ const ChatPage = lazy(() =>
 const CallPage = lazy(() =>
   import('../../modules/messaging').then((m) => ({ default: m.CallPage }))
 );
+const PaymentsPage = lazy(() =>
+  import('../../modules/payments').then((m) => ({ default: m.PaymentsPage }))
+);
 
 function RouteFallback() {
   return (
@@ -170,6 +173,14 @@ export function AppRoutes() {
           element={
             <ProtectedRoute>
               <CallPage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/payments"
+          element={
+            <ProtectedRoute allowedRoles={['client', 'intervenant', 'admin']}>
+              <PaymentsPage />
             </ProtectedRoute>
           }
         />
