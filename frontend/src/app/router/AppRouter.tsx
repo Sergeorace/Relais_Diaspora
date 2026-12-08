@@ -15,6 +15,15 @@ const ProfilePage = lazy(() =>
 const UserSettingsPage = lazy(() =>
   import('../../modules/auth').then((m) => ({ default: m.UserSettingsPage }))
 );
+const RequestsListPage = lazy(() =>
+  import('../../modules/requests').then((m) => ({ default: m.RequestsListPage }))
+);
+const NewRequestPage = lazy(() =>
+  import('../../modules/requests').then((m) => ({ default: m.NewRequestPage }))
+);
+const RequestDetailPage = lazy(() =>
+  import('../../modules/requests').then((m) => ({ default: m.RequestDetailPage }))
+);
 
 function RouteFallback() {
   return (
@@ -44,6 +53,30 @@ export function AppRoutes() {
           element={
             <ProtectedRoute>
               <UserSettingsPage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/requests"
+          element={
+            <ProtectedRoute allowedRoles={['client', 'admin']}>
+              <RequestsListPage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/requests/new"
+          element={
+            <ProtectedRoute allowedRoles={['client', 'admin']}>
+              <NewRequestPage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/requests/:id"
+          element={
+            <ProtectedRoute>
+              <RequestDetailPage />
             </ProtectedRoute>
           }
         />
