@@ -24,6 +24,15 @@ const NewRequestPage = lazy(() =>
 const RequestDetailPage = lazy(() =>
   import('../../modules/requests').then((m) => ({ default: m.RequestDetailPage }))
 );
+const OffersComparisonPage = lazy(() =>
+  import('../../modules/offers').then((m) => ({ default: m.OffersComparisonPage }))
+);
+const ProviderMissionsPage = lazy(() =>
+  import('../../modules/offers').then((m) => ({ default: m.ProviderMissionsPage }))
+);
+const MyOffersPage = lazy(() =>
+  import('../../modules/offers').then((m) => ({ default: m.MyOffersPage }))
+);
 
 function RouteFallback() {
   return (
@@ -77,6 +86,38 @@ export function AppRoutes() {
           element={
             <ProtectedRoute>
               <RequestDetailPage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/offers"
+          element={
+            <ProtectedRoute>
+              <OffersComparisonPage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/offers/:requestId"
+          element={
+            <ProtectedRoute>
+              <OffersComparisonPage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/provider/missions"
+          element={
+            <ProtectedRoute allowedRoles={['intervenant', 'admin']}>
+              <ProviderMissionsPage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/provider/offers"
+          element={
+            <ProtectedRoute allowedRoles={['intervenant', 'admin']}>
+              <MyOffersPage />
             </ProtectedRoute>
           }
         />
