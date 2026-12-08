@@ -54,6 +54,21 @@ const ModerationAlertsPage = lazy(() =>
 const DisputesPage = lazy(() =>
   import('../../modules/moderation').then((m) => ({ default: m.DisputesPage }))
 );
+const AdminOverviewPage = lazy(() =>
+  import('../../modules/admin').then((m) => ({ default: m.AdminOverviewPage }))
+);
+const AdminProvidersPage = lazy(() =>
+  import('../../modules/admin').then((m) => ({ default: m.AdminProvidersPage }))
+);
+const AdminUsersPage = lazy(() =>
+  import('../../modules/admin').then((m) => ({ default: m.AdminUsersPage }))
+);
+const AdminSettingsPage = lazy(() =>
+  import('../../modules/admin').then((m) => ({ default: m.AdminSettingsPage }))
+);
+const AdminLedgerPage = lazy(() =>
+  import('../../modules/admin').then((m) => ({ default: m.AdminLedgerPage }))
+);
 
 function RouteFallback() {
   return (
@@ -203,6 +218,46 @@ export function AppRoutes() {
           element={
             <ProtectedRoute allowedRoles={['responsable', 'admin']}>
               <DisputesPage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/admin"
+          element={
+            <ProtectedRoute allowedRoles={['admin']}>
+              <AdminOverviewPage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/admin/providers"
+          element={
+            <ProtectedRoute allowedRoles={['admin']}>
+              <AdminProvidersPage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/admin/users"
+          element={
+            <ProtectedRoute allowedRoles={['admin']}>
+              <AdminUsersPage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/admin/settings"
+          element={
+            <ProtectedRoute allowedRoles={['admin']}>
+              <AdminSettingsPage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/admin/ledger"
+          element={
+            <ProtectedRoute allowedRoles={['admin']}>
+              <AdminLedgerPage />
             </ProtectedRoute>
           }
         />
