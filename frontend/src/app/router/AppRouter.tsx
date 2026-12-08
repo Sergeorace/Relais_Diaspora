@@ -1,5 +1,13 @@
-import React, { Suspense } from 'react';
+import React, { Suspense, lazy } from 'react';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
+import { ProtectedRoute } from './ProtectedRoute';
+
+const MissionsListPage = lazy(() =>
+  import('../../modules/missions').then((m) => ({ default: m.MissionsListPage }))
+);
+const MissionDetailPage = lazy(() =>
+  import('../../modules/missions').then((m) => ({ default: m.MissionDetailPage }))
+);
 
 function RouteFallback() {
   return (
@@ -14,6 +22,22 @@ export function AppRoutes() {
     <Suspense fallback={<RouteFallback />}>
       <Routes>
         <Route path="/" element={<RouteFallback />} />
+        <Route
+          path="/missions"
+          element={
+            <ProtectedRoute>
+              <MissionsListPage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/missions/:id"
+          element={
+            <ProtectedRoute>
+              <MissionDetailPage />
+            </ProtectedRoute>
+          }
+        />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
     </Suspense>
