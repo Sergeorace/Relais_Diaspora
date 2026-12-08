@@ -69,6 +69,9 @@ const AdminSettingsPage = lazy(() =>
 const AdminLedgerPage = lazy(() =>
   import('../../modules/admin').then((m) => ({ default: m.AdminLedgerPage }))
 );
+const NotificationsPage = lazy(() =>
+  import('../pages/NotificationsPage').then((m) => ({ default: m.NotificationsPage }))
+);
 
 function RouteFallback() {
   return (
@@ -258,6 +261,14 @@ export function AppRoutes() {
           element={
             <ProtectedRoute allowedRoles={['admin']}>
               <AdminLedgerPage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/notifications"
+          element={
+            <ProtectedRoute>
+              <NotificationsPage />
             </ProtectedRoute>
           }
         />
