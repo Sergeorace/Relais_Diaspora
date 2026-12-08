@@ -39,6 +39,12 @@ const MissionsListPage = lazy(() =>
 const MissionDetailPage = lazy(() =>
   import('../../modules/missions').then((m) => ({ default: m.MissionDetailPage }))
 );
+const ChatPage = lazy(() =>
+  import('../../modules/messaging').then((m) => ({ default: m.ChatPage }))
+);
+const CallPage = lazy(() =>
+  import('../../modules/messaging').then((m) => ({ default: m.CallPage }))
+);
 
 function RouteFallback() {
   return (
@@ -140,6 +146,30 @@ export function AppRoutes() {
           element={
             <ProtectedRoute>
               <MissionDetailPage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/messages"
+          element={
+            <ProtectedRoute>
+              <ChatPage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/messages/:missionId"
+          element={
+            <ProtectedRoute>
+              <ChatPage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/call/:missionId"
+          element={
+            <ProtectedRoute>
+              <CallPage />
             </ProtectedRoute>
           }
         />
