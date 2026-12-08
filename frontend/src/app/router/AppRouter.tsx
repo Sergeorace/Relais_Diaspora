@@ -33,6 +33,12 @@ const ProviderMissionsPage = lazy(() =>
 const MyOffersPage = lazy(() =>
   import('../../modules/offers').then((m) => ({ default: m.MyOffersPage }))
 );
+const MissionsListPage = lazy(() =>
+  import('../../modules/missions').then((m) => ({ default: m.MissionsListPage }))
+);
+const MissionDetailPage = lazy(() =>
+  import('../../modules/missions').then((m) => ({ default: m.MissionDetailPage }))
+);
 
 function RouteFallback() {
   return (
@@ -118,6 +124,22 @@ export function AppRoutes() {
           element={
             <ProtectedRoute allowedRoles={['intervenant', 'admin']}>
               <MyOffersPage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/missions"
+          element={
+            <ProtectedRoute>
+              <MissionsListPage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/missions/:id"
+          element={
+            <ProtectedRoute>
+              <MissionDetailPage />
             </ProtectedRoute>
           }
         />
