@@ -5,6 +5,12 @@ import { ProtectedRoute } from './ProtectedRoute';
 const LandingPage = lazy(() =>
   import('../pages/LandingPage').then((m) => ({ default: m.LandingPage }))
 );
+const DashboardPage = lazy(() =>
+  import('../pages/DashboardPage').then((m) => ({ default: m.DashboardPage }))
+);
+const NotificationsPage = lazy(() =>
+  import('../pages/NotificationsPage').then((m) => ({ default: m.NotificationsPage }))
+);
 const LoginPage = lazy(() => import('../../modules/auth').then((m) => ({ default: m.LoginPage })));
 const RegisterPage = lazy(() =>
   import('../../modules/auth').then((m) => ({ default: m.RegisterPage }))
@@ -69,9 +75,6 @@ const AdminSettingsPage = lazy(() =>
 const AdminLedgerPage = lazy(() =>
   import('../../modules/admin').then((m) => ({ default: m.AdminLedgerPage }))
 );
-const NotificationsPage = lazy(() =>
-  import('../pages/NotificationsPage').then((m) => ({ default: m.NotificationsPage }))
-);
 
 function RouteFallback() {
   return (
@@ -88,6 +91,15 @@ export function AppRoutes() {
         <Route path="/" element={<LandingPage />} />
         <Route path="/login" element={<LoginPage />} />
         <Route path="/register" element={<RegisterPage />} />
+
+        <Route
+          path="/dashboard"
+          element={
+            <ProtectedRoute allowedRoles={['client', 'intervenant', 'admin', 'responsable']}>
+              <DashboardPage />
+            </ProtectedRoute>
+          }
+        />
         <Route
           path="/profile"
           element={
@@ -104,6 +116,15 @@ export function AppRoutes() {
             </ProtectedRoute>
           }
         />
+        <Route
+          path="/notifications"
+          element={
+            <ProtectedRoute>
+              <NotificationsPage />
+            </ProtectedRoute>
+          }
+        />
+
         <Route
           path="/requests"
           element={
@@ -128,6 +149,7 @@ export function AppRoutes() {
             </ProtectedRoute>
           }
         />
+
         <Route
           path="/offers"
           element={
@@ -160,6 +182,7 @@ export function AppRoutes() {
             </ProtectedRoute>
           }
         />
+
         <Route
           path="/missions"
           element={
@@ -176,6 +199,7 @@ export function AppRoutes() {
             </ProtectedRoute>
           }
         />
+
         <Route
           path="/messages"
           element={
@@ -200,6 +224,7 @@ export function AppRoutes() {
             </ProtectedRoute>
           }
         />
+
         <Route
           path="/payments"
           element={
@@ -208,6 +233,7 @@ export function AppRoutes() {
             </ProtectedRoute>
           }
         />
+
         <Route
           path="/moderation"
           element={
@@ -224,6 +250,7 @@ export function AppRoutes() {
             </ProtectedRoute>
           }
         />
+
         <Route
           path="/admin"
           element={
@@ -264,14 +291,7 @@ export function AppRoutes() {
             </ProtectedRoute>
           }
         />
-        <Route
-          path="/notifications"
-          element={
-            <ProtectedRoute>
-              <NotificationsPage />
-            </ProtectedRoute>
-          }
-        />
+
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
     </Suspense>
