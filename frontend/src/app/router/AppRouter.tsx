@@ -1,5 +1,20 @@
-import React, { Suspense } from 'react';
+import React, { Suspense, lazy } from 'react';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
+import { ProtectedRoute } from './ProtectedRoute';
+
+const LandingPage = lazy(() =>
+  import('../pages/LandingPage').then((m) => ({ default: m.LandingPage }))
+);
+const LoginPage = lazy(() => import('../../modules/auth').then((m) => ({ default: m.LoginPage })));
+const RegisterPage = lazy(() =>
+  import('../../modules/auth').then((m) => ({ default: m.RegisterPage }))
+);
+const ProfilePage = lazy(() =>
+  import('../../modules/auth').then((m) => ({ default: m.ProfilePage }))
+);
+const UserSettingsPage = lazy(() =>
+  import('../../modules/auth').then((m) => ({ default: m.UserSettingsPage }))
+);
 
 function RouteFallback() {
   return (
@@ -13,7 +28,25 @@ export function AppRoutes() {
   return (
     <Suspense fallback={<RouteFallback />}>
       <Routes>
-        <Route path="/" element={<RouteFallback />} />
+        <Route path="/" element={<LandingPage />} />
+        <Route path="/login" element={<LoginPage />} />
+        <Route path="/register" element={<RegisterPage />} />
+        <Route
+          path="/profile"
+          element={
+            <ProtectedRoute>
+              <ProfilePage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/settings"
+          element={
+            <ProtectedRoute>
+              <UserSettingsPage />
+            </ProtectedRoute>
+          }
+        />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
     </Suspense>
