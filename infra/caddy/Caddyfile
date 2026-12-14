@@ -1,0 +1,16 @@
+{$DOMAIN:localhost} {
+	encode zstd gzip
+
+	# Signalisation WebSocket LiveKit (WSS) via le même domaine HTTPS
+	handle_path /livekit* {
+		reverse_proxy livekit:7880
+	}
+
+	# Application PWA, API Laravel, Reverb WS et Swagger UI via le WAF ModSecurity
+	handle {
+		reverse_proxy waf:8080 {
+			header_up X-Forwarded-Proto {scheme}
+			header_up X-Forwarded-Host {host}
+		}
+	}
+}

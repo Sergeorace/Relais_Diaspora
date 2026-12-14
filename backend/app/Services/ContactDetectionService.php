@@ -4,7 +4,10 @@ namespace App\Services;
 
 use App\Models\Alert;
 use App\Models\ContactDetection;
+use App\Models\PlatformSetting;
 use App\Models\User;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Schema;
 
 class ContactDetectionService
 {
@@ -99,6 +102,14 @@ class ContactDetectionService
 
             $analysis = $this->analyze($value);
 
+            if ($analysis['detections'] === [] && !$this->shouldSkipNlp()) {
+                $nlpFinding = $this->classifyWithNlp($value);
+                if ($nlpFinding !== null) {
+                    $analysis['detections'][] = $nlpFinding;
+                    $analysis['masked'] = self::MASK;
+                }
+            }
+
             if ($analysis['detections'] === []) {
                 continue;
             }
@@ -116,13 +127,81 @@ class ContactDetectionService
     }
 
     /**
-     * Un utilisateur est restreint après 3 détections sur 7 jours.
+     * Un utilisateur est restreint s'il est marqué restreint ou après
+     * N détections sur la fenêtre glissante configurée.
      */
     public function isRestricted(User $user): bool
     {
+        if ($user->is_restricted) {
+            return true;
+        }
+
+        [$threshold, $windowDays] = $this->recidivismLimits();
+
         return ContactDetection::where('user_id', $user->id)
-            ->where('created_at', '>=', now()->subDays(self::RECIDIVISM_WINDOW_DAYS))
-            ->count() >= self::RECIDIVISM_THRESHOLD;
+            ->where('created_at', '>=', now()->subDays($windowDays))
+            ->count() >= $threshold;
+    }
+
+    /**
+     * @return array{0: int, 1: int}
+     */
+    private function recidivismLimits(): array
+    {
+        try {
+            if (Schema::hasTable('platform_settings')) {
+                $settings = PlatformSetting::current();
+
+                return [
+                    max(1, (int) $settings->recidive_threshold),
+                    max(1, (int) $settings->recidive_window_days),
+                ];
+            }
+        } catch (\Throwable) {
+            // Repli sur les constantes par défaut si la table n'est pas prête.
+        }
+
+        return [self::RECIDIVISM_THRESHOLD, self::RECIDIVISM_WINDOW_DAYS];
+    }
+
+    private function shouldSkipNlp(): bool
+    {
+        return app()->runningUnitTests() || blank(config('services.nlp.url'));
+    }
+
+    /**
+     * Interroge le classifieur NLP hybride (F17) sans bloquer en cas d'indisponibilité.
+     *
+     * @return array{type: string, match: string, score: int}|null
+     */
+    private function classifyWithNlp(string $text): ?array
+    {
+        $baseUrl = rtrim((string) config('services.nlp.url'), '/');
+        if ($baseUrl === '') {
+            return null;
+        }
+
+        try {
+            $response = Http::timeout(1.5)->post("{$baseUrl}/classify", ['text' => $text]);
+            if (!$response->ok()) {
+                return null;
+            }
+
+            $data = $response->json();
+            if (!is_array($data) || empty($data['predicted_flag'])) {
+                return null;
+            }
+
+            $proba = (float) ($data['probability_contact'] ?? 0.7);
+
+            return [
+                'type' => 'contournement',
+                'match' => mb_strlen($text) > 80 ? mb_substr($text, 0, 80) : $text,
+                'score' => max(self::WEIGHTS['contournement'], (int) round($proba * 50)),
+            ];
+        } catch (\Throwable) {
+            return null;
+        }
     }
 
     /**
@@ -154,6 +233,14 @@ class ContactDetectionService
                 'detections' => $detections,
             ],
         ]);
+
+        app(StaffNotificationService::class)->notifyAdminsAndModerators(
+            'Alerte contact détecté',
+            "{$user->name} : tentative de partage de coordonnées ({$context}).",
+            'moderation',
+            '/moderation',
+            $user->id
+        );
     }
 
     /**
@@ -176,6 +263,14 @@ class ContactDetectionService
                 'context_id' => $contextId,
             ],
         ]);
+
+        app(StaffNotificationService::class)->notifyAdminsAndModerators(
+            'Récidive compte restreint',
+            "{$user->name} a tenté de partager des coordonnées malgré sa restriction ({$context}).",
+            'moderation',
+            '/moderation',
+            $user->id
+        );
     }
 
     /**

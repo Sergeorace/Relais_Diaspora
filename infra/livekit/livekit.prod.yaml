@@ -1,0 +1,10 @@
+port: 7880
+rtc:
+  tcp_port: 7881
+  port_range_start: 50000
+  port_range_end: 50020
+  use_external_ip: true
+logging:
+  level: info
+# Les clés API/Secret sont injectées via LIVEKIT_KEYS dans docker-compose.prod.yml
+# Aucun enregistrement audio/vidéo activé (protection vie privée)

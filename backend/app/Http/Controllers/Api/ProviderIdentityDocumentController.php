@@ -4,8 +4,11 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Models\ProviderProfile;
+use Illuminate\Contracts\Encryption\DecryptException;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 
 class ProviderIdentityDocumentController extends Controller
 {
@@ -40,12 +43,14 @@ class ProviderIdentityDocumentController extends Controller
 
         $oldPath = $profile->identity_document_path;
 
-        $path = $validated['identity_document']->store(
-            'provider-identity-documents/'.$user->id,
-            'local'
+        $ext = strtolower($validated['identity_document']->getClientOriginalExtension() ?: 'bin');
+        $path = "provider-identity-documents/{$user->id}/" . Str::uuid() . ".{$ext}.enc";
+        $stored = Storage::disk('local')->put(
+            $path,
+            Crypt::encryptString(base64_encode($validated['identity_document']->get()))
         );
 
-        if (!$path) {
+        if (!$stored) {
             return response()->json([
                 'message' => 'Impossible de stocker le document.',
             ], 500);
@@ -85,17 +90,32 @@ class ProviderIdentityDocumentController extends Controller
             ], 404);
         }
 
-        $extension = pathinfo($path, PATHINFO_EXTENSION);
+        $raw = Storage::disk('local')->get($path);
+        $content = $raw;
+        $isEncryptedFile = str_ends_with($path, '.enc');
 
-        $mimeType = Storage::disk('local')->mimeType($path);
+        if ($isEncryptedFile) {
+            try {
+                $decrypted = Crypt::decryptString($raw);
+                $decoded = base64_decode($decrypted, true);
+                $content = $decoded !== false ? $decoded : $decrypted;
+            } catch (DecryptException) {
+                $content = $raw;
+            }
+        }
+
+        $cleanName = preg_replace('/\.enc$/', '', $path);
+        $extension = pathinfo($cleanName, PATHINFO_EXTENSION) ?: 'bin';
+        $finfo = new \finfo(FILEINFO_MIME_TYPE);
+        $mimeType = $finfo->buffer($content) ?: 'application/octet-stream';
 
         return response()->streamDownload(
-            function () use ($path) {
-                echo Storage::disk('local')->get($path);
+            function () use ($content) {
+                echo $content;
             },
             'piece-identite-prestataire-'.$profile->id.'.'.$extension,
             [
-                'Content-Type' => $mimeType ?: 'application/octet-stream',
+                'Content-Type' => $mimeType,
                 'X-Content-Type-Options' => 'nosniff',
             ]
         );

@@ -18,6 +18,9 @@ use App\Http\Controllers\Api\ProviderValidationController;
 use App\Http\Controllers\Api\PushSubscriptionController;
 use App\Http\Controllers\Api\ReviewController;
 use App\Http\Controllers\Api\ServiceRequestController;
+use App\Http\Controllers\Api\Spa\SpaAdminController;
+use App\Http\Controllers\Api\Spa\SpaAuthController;
+use App\Http\Controllers\Api\Spa\SpaMarketplaceController;
 use App\Http\Controllers\Api\SupervisionController;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
@@ -292,4 +295,97 @@ Route::middleware('auth:sanctum')->group(function () {
             'message' => 'Accès autorisé.',
         ]);
     })->middleware('permission:users.manage');
+});
+
+// ============================================================================
+// API v1 unifiée pour la PWA React (/api/v1/*)
+// ============================================================================
+Route::prefix('v1')->group(function () {
+    Route::post('/auth/login', [SpaAuthController::class, 'login'])
+        ->middleware('throttle:5,1');
+    Route::post('/auth/register', [SpaAuthController::class, 'register'])
+        ->middleware('throttle:3,1');
+    Route::post('/auth/verify-otp', [SpaAuthController::class, 'verifyOtp'])
+        ->middleware('throttle:5,1');
+    Route::get('/settings/receipt', [SpaAdminController::class, 'receiptBranding']);
+    Route::post('/webhooks/psp', [PaymentWebhookController::class, 'store'])
+        ->middleware('throttle:60,1');
+
+    Route::middleware('auth:sanctum')->group(function () {
+        // Auth & Loi 2019-014
+        Route::get('/auth/me', [SpaAuthController::class, 'me']);
+        Route::post('/auth/logout', [SpaAuthController::class, 'logout']);
+        Route::post('/auth/kyc', [SpaAuthController::class, 'kyc'])
+            ->middleware('throttle:5,1');
+        Route::post('/auth/password', [SpaAuthController::class, 'changePassword'])
+            ->middleware('throttle:5,1');
+        Route::get('/me/privacy/export', [SpaAuthController::class, 'privacyExport']);
+        Route::post('/me/privacy/anonymize', [SpaAuthController::class, 'privacyAnonymize']);
+
+        // Demandes & Offres
+        Route::get('/requests', [SpaMarketplaceController::class, 'indexRequests']);
+        Route::post('/requests', [SpaMarketplaceController::class, 'storeRequest']);
+        Route::get('/requests/{id}', [SpaMarketplaceController::class, 'showRequest']);
+        Route::patch('/requests/{id}', [SpaMarketplaceController::class, 'updateRequest']);
+
+        Route::get('/offers', [SpaMarketplaceController::class, 'indexOffers']);
+        Route::post('/requests/{requestId}/offers', [SpaMarketplaceController::class, 'storeOffer']);
+        Route::patch('/offers/{offerId}', [SpaMarketplaceController::class, 'updateOffer']);
+        Route::post('/offers/{offerId}/accept', [SpaMarketplaceController::class, 'acceptOffer']);
+
+        // Missions, étapes, preuves, jalons & avis
+        Route::get('/missions', [SpaMarketplaceController::class, 'indexMissions']);
+        Route::get('/missions/{missionId}', [SpaMarketplaceController::class, 'showMission']);
+        Route::post('/missions/{missionId}/steps', [SpaMarketplaceController::class, 'addMissionStep']);
+        Route::post('/missions/{missionId}/confirm-delivery', [SpaMarketplaceController::class, 'confirmDelivery'])
+            ->middleware('throttle:5,1');
+        Route::post('/missions/{missionId}/milestones/{milestoneId}/validate', [SpaMarketplaceController::class, 'validateMilestone']);
+        Route::post('/missions/{missionId}/review', [SpaMarketplaceController::class, 'submitReview']);
+
+        // Messagerie temps réel & LiveKit
+        Route::get('/missions/{missionId}/messages', [SpaMarketplaceController::class, 'indexMessages']);
+        Route::post('/missions/{missionId}/messages', [SpaMarketplaceController::class, 'storeMessage'])
+            ->middleware('throttle:30,1');
+        Route::patch('/missions/{missionId}/messages/{messageId}', [SpaMarketplaceController::class, 'editMessage']);
+        Route::delete('/missions/{missionId}/messages/{messageId}', [SpaMarketplaceController::class, 'deleteMessage']);
+        Route::get('/missions/{missionId}/message-backups', [SpaMarketplaceController::class, 'indexMessageBackups']);
+        Route::post('/missions/{missionId}/call-token', [SpaMarketplaceController::class, 'callToken'])
+            ->middleware('throttle:10,1');
+
+        // Paiements
+        Route::get('/payments', [SpaMarketplaceController::class, 'indexPayments']);
+        Route::post('/payments/{paymentId}/initiate', [SpaMarketplaceController::class, 'initiatePayment'])
+            ->middleware('throttle:15,1');
+        Route::post('/payments/{paymentId}/confirm-release', [SpaMarketplaceController::class, 'confirmRelease'])
+            ->middleware('throttle:10,1');
+        Route::post('/payments/{paymentId}/confirm-receipt', [SpaMarketplaceController::class, 'confirmReceipt'])
+            ->middleware('throttle:15,1');
+
+        // Modération & Litiges
+        Route::get('/moderation/alerts', [SpaAdminController::class, 'indexAlerts']);
+        Route::post('/moderation/alerts/{alertId}/action', [SpaAdminController::class, 'actionAlert']);
+        Route::get('/moderation/disputes', [SpaAdminController::class, 'indexDisputes']);
+        Route::post('/moderation/disputes', [SpaAdminController::class, 'openDispute']);
+        Route::post('/moderation/disputes/{disputeId}/evidence', [SpaAdminController::class, 'addEvidence']);
+        Route::patch('/moderation/disputes/{disputeId}/evidence/{index}', [SpaAdminController::class, 'replaceEvidence']);
+        Route::delete('/moderation/disputes/{disputeId}/evidence/{index}', [SpaAdminController::class, 'deleteEvidence']);
+        Route::post('/moderation/disputes/{disputeId}/resolve', [SpaAdminController::class, 'resolveDispute']);
+
+        // Administration
+        Route::get('/admin/overview', [SpaAdminController::class, 'overview']);
+        Route::get('/admin/users', [SpaAdminController::class, 'indexUsers']);
+        Route::patch('/admin/users/{userId}', [SpaAdminController::class, 'updateUser']);
+        Route::post('/admin/users/{userId}/password', [SpaAdminController::class, 'resetUserPassword']);
+        Route::get('/admin/ledger', [SpaAdminController::class, 'indexLedger']);
+        Route::get('/admin/message-backups', [SpaAdminController::class, 'indexMessageBackups']);
+        Route::get('/admin/settings', [SpaAdminController::class, 'getSettings']);
+        Route::put('/admin/settings', [SpaAdminController::class, 'updateSettings']);
+
+        // Notifications & Push
+        Route::get('/notifications', [SpaAdminController::class, 'indexNotifications']);
+        Route::post('/notifications/{id}/read', [SpaAdminController::class, 'markNotificationRead']);
+        Route::post('/notifications/read-all', [SpaAdminController::class, 'markAllNotificationsRead']);
+        Route::post('/notifications/test', [SpaAdminController::class, 'testNotification']);
+        Route::post('/push/subscribe', [SpaAdminController::class, 'subscribePush']);
+    });
 });

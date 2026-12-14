@@ -22,6 +22,7 @@
 /backend/bootstrap/cache/*.php
 /frontend/dist/
 /frontend/dev-dist/
+*.tsbuildinfo
 
 # Tests & QA reports
 /backend/.phpunit.result.cache

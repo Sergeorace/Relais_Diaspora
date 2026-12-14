@@ -3,20 +3,23 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Mode Hors Connexion — Relais Diaspora</title>
+  <title>Vous êtes hors connexion — diaspo</title>
+  <link rel="icon" type="image/png" href="/images/logo-diaspo.png">
   <style>
-    body { font-family: system-ui, sans-serif; background: #0f172a; color: #f8fafc; display: flex; align-items: center; justify-content: center; min-height: 100vh; margin: 0; padding: 1.5rem; }
-    .card { max-width: 420px; background: #1e293b; border: 1px solid #334155; border-radius: 1rem; padding: 2rem; text-align: center; }
-    h1 { font-size: 1.35rem; margin-bottom: 0.75rem; color: #10b981; }
-    p { font-size: 0.95rem; line-height: 1.5; color: #cbd5e1; }
-    a { display: inline-block; margin-top: 1.25rem; background: #10b981; color: #0f172a; font-weight: 700; padding: 0.75rem 1.25rem; border-radius: 0.75rem; text-decoration: none; }
+    body { font-family: system-ui, -apple-system, sans-serif; background: #cce5cf; color: #0b0b0b; display: flex; align-items: center; justify-content: center; min-height: 100vh; margin: 0; padding: 1.5rem; }
+    .card { max-width: 420px; width: 100%; background: #ffffff; border: 1px solid rgba(11, 11, 11, 0.1); border-radius: 1.5rem; padding: 2.25rem; text-align: center; box-shadow: 0 12px 30px rgba(11, 11, 11, 0.08); }
+    .logo { width: 72px; height: 72px; margin: 0 auto 1rem; display: block; object-fit: contain; }
+    h1 { font-size: 1.35rem; margin: 0 0 0.5rem; color: #0b0b0b; font-weight: 800; }
+    p { font-size: 0.92rem; line-height: 1.5; color: #4a5568; margin: 0; }
+    a { display: inline-block; margin-top: 1.25rem; background: #f94e06; color: #ffffff; font-weight: 700; padding: 0.7rem 1.5rem; border-radius: 9999px; text-decoration: none; font-size: 0.9rem; }
   </style>
 </head>
 <body>
   <div class="card">
-    <h1>Connexion réseau interrompue</h1>
-    <p>Vous êtes actuellement hors connexion. Vos missions déjà synchronisées restent consultables directement dans l'application Relais Diaspora.</p>
-    <a href="/">Consulter mes missions en cache</a>
+    <img class="logo" src="/images/logo-diaspo.png" alt="diaspo">
+    <h1>Vous êtes hors connexion</h1>
+    <p>Pas d’inquiétude ! Certaines fonctionnalités restent disponibles hors ligne.</p>
+    <a href="/">Réessayer</a>
   </div>
 </body>
 </html>

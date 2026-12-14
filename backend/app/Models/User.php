@@ -14,7 +14,7 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
 use Laravel\Sanctum\HasApiTokens;
 use App\Models\UserOtp;
 
-#[Fillable(['name', 'email', 'password'])]
+#[Fillable(['name', 'email', 'password', 'is_restricted'])]
 class User extends Authenticatable
 {
     /** @use HasFactory<UserFactory> */
@@ -31,7 +31,9 @@ class User extends Authenticatable
     {
         return [
             'email_verified_at' => 'datetime',
+            'consent_accepted_at' => 'datetime',
             'password' => 'hashed',
+            'is_restricted' => 'boolean',
         ];
     }
 

@@ -93,6 +93,6 @@ jobs:
       - name: Scan vulnerabilites Trivy (Image API)
         uses: aquasecurity/trivy-action@0.28.0
         with:
-          image-ref: "relais-diaspora-api:latest"
+          image-ref: "relais-diaspora-backend:local"
           severity: "CRITICAL,HIGH"
           exit-code: "0"

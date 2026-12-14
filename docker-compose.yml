@@ -3,7 +3,7 @@ services:
   # RESEAU EDGE : Seuls WAF et LiveKit publient des ports vers l'hote
   # ============================================================================
   waf:
-    image: owasp/modsecurity-crs:4.25-lts-nginx
+    image: owasp/modsecurity-crs:4.25.2-nginx-lts
     container_name: relais_waf
     ports:
       - "80:8080"
@@ -13,6 +13,8 @@ services:
       PARANOIA: ${PARANOIA:-1}
       ANOMALY_INBOUND: 5
       ANOMALY_OUTBOUND: 4
+      ALLOWED_METHODS: "GET HEAD POST PUT PATCH DELETE OPTIONS"
+      MODSEC_REQ_BODY_NOFILES_LIMIT: 5242880
       PORT: 8080
     volumes:
       - ./infra/waf/crs-exclusions.conf:/etc/modsecurity.d/owasp-crs/rules/RESPONSE-999-EXCLUSION-RULES-AFTER-CRS.conf:ro
@@ -23,7 +25,7 @@ services:
       - edge
     restart: unless-stopped
     healthcheck:
-      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8080/healthz || exit 1"]
+      test: [ "CMD-SHELL", "curl -fsS -H \"Host: localhost\" http://127.0.0.1:8080/healthz || exit 1" ]
       interval: 15s
       timeout: 5s
       retries: 5
@@ -50,6 +52,14 @@ services:
     build:
       context: .
       dockerfile: infra/nginx/Dockerfile
+      args:
+        VITE_USE_MOCKS: "false"
+        VITE_API_BASE_URL: "/api/v1"
+        VITE_VAPID_PUBLIC_KEY: ${VITE_VAPID_PUBLIC_KEY:-${VAPID_PUBLIC_KEY:-}}
+        VITE_REVERB_APP_KEY: ${VITE_REVERB_APP_KEY:-${REVERB_APP_KEY:-relais-reverb-key}}
+        VITE_REVERB_HOST: ${VITE_REVERB_HOST:-}
+        VITE_REVERB_PORT: ${VITE_REVERB_PORT:-}
+        VITE_REVERB_SCHEME: ${VITE_REVERB_SCHEME:-}
     container_name: relais_nginx
     volumes:
       - ./docs/api:/usr/share/nginx/html/docs-spec:ro
@@ -62,7 +72,7 @@ services:
       - app
     restart: unless-stopped
     healthcheck:
-      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8080/healthz || exit 1"]
+      test: [ "CMD-SHELL", "wget -qO- http://127.0.0.1:8080/healthz || exit 1" ]
       interval: 10s
       timeout: 5s
       retries: 5
@@ -71,6 +81,7 @@ services:
   # RESEAU APP : API Laravel 13 (PHP 8.4), Reverb, Worker, Simulateur, NLP
   # ============================================================================
   api:
+    image: relais-diaspora-backend:local
     build:
       context: ./backend
       dockerfile: Dockerfile
@@ -91,18 +102,19 @@ services:
       - data
     restart: unless-stopped
     healthcheck:
-      test: ["CMD-SHELL", "php -r \"exit(@fsockopen('127.0.0.1', 9000) ? 0 : 1);\""]
+      test: [ "CMD-SHELL", "php -r \"exit(@fsockopen('127.0.0.1', 9000) ? 0 : 1);\"" ]
       interval: 10s
       timeout: 5s
       retries: 8
 
   reverb:
+    image: relais-diaspora-backend:local
     build:
       context: ./backend
       dockerfile: Dockerfile
     container_name: relais_reverb
     user: "10001:10001"
-    command: ["php", "artisan", "reverb:start", "--host=0.0.0.0", "--port=8080"]
+    command: [ "php", "artisan", "reverb:start", "--host=0.0.0.0", "--port=8080" ]
     env_file:
       - .env
     depends_on:
@@ -116,12 +128,13 @@ services:
     restart: unless-stopped
 
   worker:
+    image: relais-diaspora-backend:local
     build:
       context: ./backend
       dockerfile: Dockerfile
     container_name: relais_worker
     user: "10001:10001"
-    command: ["php", "artisan", "queue:work", "redis", "--tries=3", "--timeout=60"]
+    command: [ "php", "artisan", "queue:work", "redis", "--tries=3", "--timeout=60" ]
     env_file:
       - .env
     volumes:
@@ -150,7 +163,7 @@ services:
       - app
     restart: unless-stopped
     healthcheck:
-      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8090/health || exit 1"]
+      test: [ "CMD-SHELL", "wget -qO- http://127.0.0.1:8090/health || exit 1" ]
       interval: 15s
       timeout: 5s
       retries: 5
@@ -165,7 +178,7 @@ services:
       - app
     restart: unless-stopped
     healthcheck:
-      test: ["CMD-SHELL", "python -c \"import urllib.request; urllib.request.urlopen('http://127.0.0.1:8001/health')\" || exit 1"]
+      test: [ "CMD-SHELL", "python -c \"import urllib.request; urllib.request.urlopen('http://127.0.0.1:8001/health')\" || exit 1" ]
       interval: 15s
       timeout: 5s
       retries: 5
@@ -181,12 +194,12 @@ services:
       POSTGRES_USER: ${DB_USERNAME:-relais_app}
       POSTGRES_PASSWORD: ${DB_PASSWORD:-change_me_local_pg_secret}
     volumes:
-      - pg_data:/var/lib/postgresql/data
+      - pg_data:/var/lib/postgresql
     networks:
       - data
     restart: unless-stopped
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ${DB_USERNAME:-relais_app} -d ${DB_DATABASE:-relais_diaspora}"]
+      test: [ "CMD-SHELL", "pg_isready -U ${DB_USERNAME:-relais_app} -d ${DB_DATABASE:-relais_diaspora}" ]
       interval: 5s
       timeout: 5s
       retries: 10
@@ -194,14 +207,14 @@ services:
   redis:
     image: redis:7-alpine
     container_name: relais_redis
-    command: ["redis-server", "--requirepass", "${REDIS_PASSWORD:-change_me_local_redis_secret}", "--appendonly", "yes"]
+    command: [ "redis-server", "--requirepass", "${REDIS_PASSWORD:-change_me_local_redis_secret}", "--appendonly", "yes" ]
     volumes:
       - redis_data:/data
     networks:
       - data
     restart: unless-stopped
     healthcheck:
-      test: ["CMD-SHELL", "redis-cli -a ${REDIS_PASSWORD:-change_me_local_redis_secret} ping | grep PONG"]
+      test: [ "CMD-SHELL", "redis-cli -a ${REDIS_PASSWORD:-change_me_local_redis_secret} ping | grep PONG" ]
       interval: 5s
       timeout: 5s
       retries: 10

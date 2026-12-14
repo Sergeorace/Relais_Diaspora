@@ -21,12 +21,19 @@ class Dispute extends Model
         'resolution',
         'resolved_by',
         'resolved_at',
+        'payment_id',
+        'evidence_urls',
+        'timeline_notes',
+        'decision',
+        'decision_note',
     ];
 
     protected function casts(): array
     {
         return [
             'resolved_at' => 'datetime',
+            'evidence_urls' => 'array',
+            'timeline_notes' => 'array',
         ];
     }
 

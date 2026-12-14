@@ -24,8 +24,11 @@ Broadcast::channel('mission.{id}', function ($user, string $id) {
         return false;
     }
 
+    $role = \App\Support\SpaMapper::frontendRole($user);
+
     return $mission->provider_id === $user->id
-        || $mission->serviceRequest->user_id === $user->id;
+        || $mission->serviceRequest?->user_id === $user->id
+        || in_array($role, ['admin', 'responsable'], true);
 });
 
 // Endpoint d'authentification broadcasting pour les clients API (Sanctum).
