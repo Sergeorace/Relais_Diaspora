@@ -83,6 +83,11 @@ const DEMO_LOGINS: Record<
     accountEmail: 'koffi@relais.tg',
     role: 'intervenant',
   },
+  'ama.lome@example.test': {
+    password: 'Relais@2026!',
+    accountEmail: 'ama.r@relais.tg',
+    role: 'intervenant',
+  },
   'afi.responsable@example.test': {
     password: 'Moderation@2026!',
     accountEmail: 'mod@relais.tg',
@@ -230,6 +235,9 @@ export const handlers = [
     const user = requireUser();
     if (!user) return HttpResponse.json({ message: 'Non authentifié' }, { status: 401 });
     user.id_document_uploaded = true;
+    if (user.role === 'intervenant' && user.verification_status === 'rejected') {
+      user.verification_status = 'pending';
+    }
     return HttpResponse.json({
       message: 'Pièce déposée sans métadonnées EXIF. En attente de validation.',
       user: sanitizePublicUser(user),
@@ -324,11 +332,24 @@ export const handlers = [
   http.get('*/api/v1/requests/:id', ({ params }) => {
     const id = Number(params.id);
     const db = getMockDb();
+    const viewer = getActiveUser();
     const found = db.requests.find((r) => r.id === id);
     if (!found) {
       return HttpResponse.json({ message: 'Demande introuvable' }, { status: 404 });
     }
-    return HttpResponse.json({ data: found });
+    const isOwner = Boolean(viewer && found.client.id === viewer.id);
+    const isAdmin = viewer?.role === 'admin';
+    const isAssignedProvider = Boolean(
+      viewer &&
+        found.mission_id &&
+        db.missions.some((m) => m.id === found.mission_id && m.intervenant.id === viewer.id)
+    );
+    const sanitized = {
+      ...found,
+      private_location: isOwner || isAdmin || isAssignedProvider ? found.private_location : null,
+      offers: isOwner || isAdmin ? found.offers : undefined,
+    };
+    return HttpResponse.json({ data: sanitized });
   }),
 
   http.post('*/api/v1/requests', async ({ request }) => {
@@ -404,7 +425,14 @@ export const handlers = [
   http.get('*/api/v1/offers', () => {
     const user = requireUser();
     const db = getMockDb();
-    const allOffers: Array<OfferItem & { request_title: string; public_zone: string }> = [];
+    const allOffers: Array<
+      OfferItem & {
+        request_title: string;
+        public_zone: string;
+        mission_id?: number | null;
+        budget_max_xof?: number;
+      }
+    > = [];
     for (const req of db.requests) {
       for (const offer of req.offers ?? []) {
         if (
@@ -413,10 +441,15 @@ export const handlers = [
           user.role === 'client' ||
           offer.intervenant.id === user.id
         ) {
+          const mission = db.missions.find(
+            (m) => m.request.id === req.id && m.intervenant.id === offer.intervenant.id
+          );
           allOffers.push({
             ...offer,
             request_title: req.title,
             public_zone: req.public_zone,
+            mission_id: req.mission_id ?? mission?.id ?? null,
+            budget_max_xof: req.budget_max_xof,
           });
         }
       }
@@ -427,9 +460,24 @@ export const handlers = [
   http.post('*/api/v1/requests/:id/offers', async ({ params, request }) => {
     const user = requireUser();
     if (!user) return HttpResponse.json({ message: 'Non authentifié' }, { status: 401 });
+    if (user.role !== 'intervenant' && user.role !== 'admin') {
+      return HttpResponse.json(
+        { message: 'Seuls les intervenants peuvent soumettre des offres.' },
+        { status: 403 }
+      );
+    }
     if (user.is_restricted) {
       return HttpResponse.json(
         { message: 'Compte restreint : vous ne pouvez pas soumettre d’offre actuellement.' },
+        { status: 403 }
+      );
+    }
+    if (user.role === 'intervenant' && user.verification_status !== 'approved') {
+      return HttpResponse.json(
+        {
+          message:
+            'Votre dossier intervenant doit être validé par un administrateur avant de soumettre des offres.',
+        },
         { status: 403 }
       );
     }
@@ -475,6 +523,58 @@ export const handlers = [
     reqItem.offers.unshift(offer);
     reqItem.offers_count = reqItem.offers.length;
     return HttpResponse.json({ data: offer }, { status: 201 });
+  }),
+
+  http.patch('*/api/v1/offers/:offerId', async ({ params, request }) => {
+    const user = requireUser();
+    if (!user) return HttpResponse.json({ message: 'Non authentifié' }, { status: 401 });
+    if (user.is_restricted) {
+      return HttpResponse.json(
+        { message: 'Compte restreint : vous ne pouvez pas modifier d’offre actuellement.' },
+        { status: 403 }
+      );
+    }
+    const offerId = Number(params.offerId);
+    const db = getMockDb();
+
+    let targetReq: (typeof db.requests)[number] | null = null;
+    let targetOffer: OfferItem | null = null;
+    for (const r of db.requests) {
+      const match = r.offers?.find((o) => o.id === offerId);
+      if (match) {
+        targetReq = r;
+        targetOffer = match;
+        break;
+      }
+    }
+    if (!targetReq || !targetOffer) {
+      return HttpResponse.json({ message: 'Offre introuvable' }, { status: 404 });
+    }
+    if (targetOffer.intervenant.id !== user.id && user.role !== 'admin') {
+      return HttpResponse.json({ message: 'Accès refusé.' }, { status: 403 });
+    }
+    if (targetOffer.status !== 'pending' || targetReq.status !== 'published') {
+      return HttpResponse.json({ message: 'Cette offre ne peut plus être modifiée.' }, { status: 409 });
+    }
+
+    const body = (await request.json().catch(() => ({}))) as {
+      amount_xof?: number;
+      estimated_delay_hours?: number;
+      proposal_note?: string;
+    };
+    const inspection = inspectMessageLocally(body.proposal_note ?? '');
+    if (inspection.action !== 'allowed') {
+      return HttpResponse.json(
+        { message: inspection.reason ?? 'Contact masqué interdit dans la proposition.' },
+        { status: 422 }
+      );
+    }
+
+    targetOffer.amount_xof = Number(body.amount_xof) || targetOffer.amount_xof;
+    targetOffer.estimated_delay_hours =
+      Number(body.estimated_delay_hours) || targetOffer.estimated_delay_hours;
+    targetOffer.proposal_note = body.proposal_note?.trim() ?? targetOffer.proposal_note;
+    return HttpResponse.json({ data: targetOffer });
   }),
 
   http.post('*/api/v1/offers/:offerId/accept', ({ params }) => {
@@ -617,8 +717,12 @@ export const handlers = [
   http.get('*/api/v1/missions', () => {
     const db = getMockDb();
     const viewer = getActiveUser();
+    const visible =
+      viewer?.role === 'intervenant'
+        ? db.missions.filter((m) => m.intervenant.id === viewer.id)
+        : db.missions;
     return HttpResponse.json({
-      data: db.missions.map((m) => sanitizeMissionForViewer(m, viewer)),
+      data: visible.map((m) => sanitizeMissionForViewer(m, viewer)),
     });
   }),
 
@@ -628,6 +732,9 @@ export const handlers = [
     const viewer = getActiveUser();
     const mission = db.missions.find((m) => m.id === id);
     if (!mission) return HttpResponse.json({ message: 'Mission introuvable' }, { status: 404 });
+    if (viewer?.role === 'intervenant' && mission.intervenant.id !== viewer.id) {
+      return HttpResponse.json({ message: 'Mission introuvable' }, { status: 404 });
+    }
     return HttpResponse.json({ data: sanitizeMissionForViewer(mission, viewer) });
   }),
 
@@ -752,7 +859,7 @@ export const handlers = [
       const id = Number(params.id);
       const milestoneId = Number(params.milestoneId);
       const body = (await request.json().catch(() => ({}))) as {
-        action?: 'validate' | 'correction';
+        action?: 'validate' | 'correction' | 'complete';
       };
       const db = getMockDb();
       const mission = db.missions.find((m) => m.id === id);
@@ -760,8 +867,13 @@ export const handlers = [
       const milestone = mission.milestones.find((ms) => ms.id === milestoneId);
       if (!milestone) return HttpResponse.json({ message: 'Jalon introuvable' }, { status: 404 });
 
-      milestone.status = body.action === 'correction' ? 'correction_requested' : 'paid';
-      return HttpResponse.json({ data: mission });
+      milestone.status =
+        body.action === 'complete'
+          ? 'completed'
+          : body.action === 'correction'
+            ? 'correction_requested'
+            : 'paid';
+      return HttpResponse.json({ data: sanitizeMissionForViewer(mission, getActiveUser()) });
     }
   ),
 
@@ -769,6 +881,11 @@ export const handlers = [
   http.get('*/api/v1/missions/:id/messages', ({ params }) => {
     const id = Number(params.id);
     const db = getMockDb();
+    const viewer = getActiveUser();
+    const mission = db.missions.find((m) => m.id === id);
+    if (viewer?.role === 'intervenant' && (!mission || mission.intervenant.id !== viewer.id)) {
+      return HttpResponse.json({ message: 'Mission introuvable' }, { status: 404 });
+    }
     return HttpResponse.json({ data: db.messagesByMission[id] ?? [] });
   }),
 
@@ -777,6 +894,10 @@ export const handlers = [
     if (!user) return HttpResponse.json({ message: 'Non authentifié' }, { status: 401 });
     const id = Number(params.id);
     const db = getMockDb();
+    const mission = db.missions.find((m) => m.id === id);
+    if (user.role === 'intervenant' && (!mission || mission.intervenant.id !== user.id)) {
+      return HttpResponse.json({ message: 'Mission introuvable' }, { status: 404 });
+    }
     const body = (await request.json().catch(() => ({}))) as {
       body?: string;
       attachment_url?: string | null;
@@ -812,6 +933,21 @@ export const handlers = [
         created_at: new Date().toISOString(),
       };
       db.messagesByMission[id] = [...(db.messagesByMission[id] ?? []), blockedMsg];
+      const missionRef = db.missions.find((m) => m.id === id)?.reference ?? `#${id}`;
+      db.messageBackups.unshift({
+        id: nextMockId(),
+        message_id: blockedMsg.id,
+        mission_id: id,
+        mission_reference: missionRef,
+        event_type: 'created',
+        original_body: blockedMsg.body_filtered,
+        raw_body: text,
+        attachment_url: blockedMsg.attachment_url,
+        moderation_action: blockedMsg.moderation_action,
+        sender: blockedMsg.sender,
+        actor_pseudonym: user.pseudonym,
+        created_at: blockedMsg.created_at,
+      });
       pushMockNotification(
         `Alerte modération · #${id}`,
         'Tentative d’échange de coordonnées détectée et masquée.',
@@ -834,6 +970,21 @@ export const handlers = [
       created_at: new Date().toISOString(),
     };
     db.messagesByMission[id] = [...(db.messagesByMission[id] ?? []), msg];
+    const missionRef = db.missions.find((m) => m.id === id)?.reference ?? `#${id}`;
+    db.messageBackups.unshift({
+      id: nextMockId(),
+      message_id: msg.id,
+      mission_id: id,
+      mission_reference: missionRef,
+      event_type: 'created',
+      original_body: msg.body_filtered,
+      raw_body: text,
+      attachment_url: msg.attachment_url,
+      moderation_action: msg.moderation_action,
+      sender: msg.sender,
+      actor_pseudonym: user.pseudonym,
+      created_at: msg.created_at,
+    });
     pushMockNotification(`Nouveau message · #${id}`, text, 'message', `/messages/${id}`);
     return HttpResponse.json({ data: msg, moderated: false }, { status: 201 });
   }),
@@ -872,8 +1023,39 @@ export const handlers = [
       );
     }
 
+    const missionRef = db.missions.find((m) => m.id === id)?.reference ?? `#${id}`;
+    if (!db.messageBackups.some((b) => b.message_id === msg.id)) {
+      db.messageBackups.unshift({
+        id: nextMockId(),
+        message_id: msg.id,
+        mission_id: id,
+        mission_reference: missionRef,
+        event_type: 'created',
+        original_body: msg.body_filtered,
+        raw_body: msg.body_filtered,
+        attachment_url: msg.attachment_url ?? null,
+        moderation_action: msg.moderation_action,
+        sender: msg.sender,
+        actor_pseudonym: msg.sender.pseudonym,
+        created_at: msg.created_at,
+      });
+    }
     msg.body_filtered = text;
     Object.assign(msg, { edited_at: new Date().toISOString() });
+    db.messageBackups.unshift({
+      id: nextMockId(),
+      message_id: msg.id,
+      mission_id: id,
+      mission_reference: missionRef,
+      event_type: 'edited',
+      original_body: text,
+      raw_body: text,
+      attachment_url: msg.attachment_url ?? null,
+      moderation_action: msg.moderation_action,
+      sender: msg.sender,
+      actor_pseudonym: user.pseudonym,
+      created_at: new Date().toISOString(),
+    });
     return HttpResponse.json({ data: msg });
   }),
 
@@ -892,10 +1074,66 @@ export const handlers = [
       );
     }
 
+    const missionRef = db.missions.find((m) => m.id === id)?.reference ?? `#${id}`;
+    if (!db.messageBackups.some((b) => b.message_id === msg.id)) {
+      db.messageBackups.unshift({
+        id: nextMockId(),
+        message_id: msg.id,
+        mission_id: id,
+        mission_reference: missionRef,
+        event_type: 'created',
+        original_body: msg.body_filtered,
+        raw_body: msg.body_filtered,
+        attachment_url: msg.attachment_url ?? null,
+        moderation_action: msg.moderation_action,
+        sender: msg.sender,
+        actor_pseudonym: msg.sender.pseudonym,
+        created_at: msg.created_at,
+      });
+    }
+    db.messageBackups.unshift({
+      id: nextMockId(),
+      message_id: msg.id,
+      mission_id: id,
+      mission_reference: missionRef,
+      event_type: 'deleted',
+      original_body: msg.body_filtered,
+      raw_body: msg.body_filtered,
+      attachment_url: msg.attachment_url ?? null,
+      moderation_action: msg.moderation_action,
+      sender: msg.sender,
+      actor_pseudonym: user.pseudonym,
+      created_at: new Date().toISOString(),
+    });
     msg.body_filtered = '';
     msg.attachment_url = null;
     Object.assign(msg, { deleted_at: new Date().toISOString() });
     return HttpResponse.json({ data: msg });
+  }),
+
+  http.get('*/api/v1/missions/:id/message-backups', ({ params }) => {
+    const user = requireUser();
+    if (!user) return HttpResponse.json({ message: 'Non authentifié' }, { status: 401 });
+    const id = Number(params.id);
+    const db = getMockDb();
+    const mission = db.missions.find((m) => m.id === id);
+    const isModerator = user.role === 'admin' || user.role === 'responsable';
+    const isAssignedProvider = mission ? mission.intervenant.id === user.id : user.role === 'intervenant';
+    if (!isModerator && !isAssignedProvider) {
+      return HttpResponse.json({ message: 'Accès refusé.' }, { status: 403 });
+    }
+    const items = db.messageBackups
+      .filter((b) => b.mission_id === id)
+      .map((b) => ({ ...b, raw_body: isModerator ? b.raw_body : null }));
+    return HttpResponse.json({ data: items });
+  }),
+
+  http.get('*/api/v1/admin/message-backups', () => {
+    const user = requireUser();
+    if (!user || (user.role !== 'admin' && user.role !== 'responsable')) {
+      return HttpResponse.json({ message: 'Accès refusé.' }, { status: 403 });
+    }
+    return HttpResponse.json({ data: getMockDb().messageBackups });
   }),
 
   http.post('*/api/v1/missions/:id/peer-reply', ({ params }) => {
@@ -938,6 +1176,12 @@ export const handlers = [
 
   http.post('*/api/v1/missions/:id/call-token', async ({ params, request }) => {
     const id = Number(params.id);
+    const db = getMockDb();
+    const viewer = getActiveUser();
+    const mission = db.missions.find((m) => m.id === id);
+    if (viewer?.role === 'intervenant' && (!mission || mission.intervenant.id !== viewer.id)) {
+      return HttpResponse.json({ message: 'Mission introuvable' }, { status: 404 });
+    }
     const body = (await request.json().catch(() => ({}))) as { kind?: 'audio' | 'video' };
     return HttpResponse.json({
       ws_url: 'wss://mock.livekit.relais-diaspora.local',
@@ -950,7 +1194,15 @@ export const handlers = [
   // ======================== PAYMENTS ========================
   http.get('*/api/v1/payments', () => {
     const db = getMockDb();
-    const enriched = db.payments.map((p) => {
+    const viewer = getActiveUser();
+    const list =
+      viewer?.role === 'intervenant' && viewer.id !== 2
+        ? db.payments.filter((p) => {
+            const mission = db.missions.find((m) => m.id === p.mission_id);
+            return mission?.intervenant.id === viewer.id;
+          })
+        : db.payments;
+    const enriched = list.map((p) => {
       const mission = db.missions.find((m) => m.id === p.mission_id);
       return {
         ...p,
@@ -1042,7 +1294,11 @@ export const handlers = [
 
   // ======================== MODERATION & DISPUTES ========================
   http.get('*/api/v1/moderation/disputes', () => {
-    return HttpResponse.json({ data: getMockDb().disputes });
+    const db = getMockDb();
+    const timeoutHours = db.settings.dispute_timeout_hours ?? 72;
+    return HttpResponse.json({
+      data: db.disputes.map((d) => ({ ...d, timeout_hours: d.timeout_hours ?? timeoutHours })),
+    });
   }),
 
   http.post('*/api/v1/moderation/disputes', async ({ request }) => {
@@ -1102,8 +1358,16 @@ export const handlers = [
       note?: string;
       evidence_url?: string;
     };
-    if (body.note) dispute.timeline_notes.push(body.note);
-    if (body.evidence_url) dispute.evidence_urls.push(body.evidence_url);
+    const isResolved = dispute.status === 'resolved';
+    if (body.evidence_url) {
+      dispute.evidence_urls.push(body.evidence_url);
+      if (isResolved && !body.note) {
+        dispute.timeline_notes.push('[Post-résolution] Pièce justificative archivée.');
+      }
+    }
+    if (body.note) {
+      dispute.timeline_notes.push(isResolved ? `[Post-résolution] ${body.note}` : body.note);
+    }
     return HttpResponse.json({ data: dispute });
   }),
 
@@ -1113,6 +1377,12 @@ export const handlers = [
     const db = getMockDb();
     const dispute = db.disputes.find((d) => d.id === id);
     if (!dispute) return HttpResponse.json({ message: 'Litige introuvable' }, { status: 404 });
+    if (dispute.status === 'resolved') {
+      return HttpResponse.json(
+        { message: 'Impossible de modifier une preuve sur un litige résolu (intégrité d’audit).' },
+        { status: 409 }
+      );
+    }
     if (Number.isNaN(index) || index < 0 || index >= dispute.evidence_urls.length) {
       return HttpResponse.json({ message: 'Photo preuve introuvable' }, { status: 404 });
     }
@@ -1129,6 +1399,14 @@ export const handlers = [
     const db = getMockDb();
     const dispute = db.disputes.find((d) => d.id === id);
     if (!dispute) return HttpResponse.json({ message: 'Litige introuvable' }, { status: 404 });
+    if (dispute.status === 'resolved') {
+      return HttpResponse.json(
+        {
+          message: 'Impossible de supprimer une preuve sur un litige résolu (intégrité d’audit).',
+        },
+        { status: 409 }
+      );
+    }
     if (Number.isNaN(index) || index < 0 || index >= dispute.evidence_urls.length) {
       return HttpResponse.json({ message: 'Photo preuve introuvable' }, { status: 404 });
     }
@@ -1141,6 +1419,9 @@ export const handlers = [
     const db = getMockDb();
     const dispute = db.disputes.find((d) => d.id === id);
     if (!dispute) return HttpResponse.json({ message: 'Litige introuvable' }, { status: 404 });
+    if (dispute.status === 'resolved') {
+      return HttpResponse.json({ message: 'Ce litige a déjà été résolu.' }, { status: 409 });
+    }
     const body = (await request.json().catch(() => ({}))) as {
       decision?: 'release_to_intervenant' | 'refund_to_client';
       decision_note?: string;
@@ -1191,15 +1472,15 @@ export const handlers = [
         acc.user.is_restricted = true;
         acc.user.verification_status = 'restricted';
       }
-    } else if (nextStatus === 'open') {
+    } else {
       const stillRestricted = db.contactAlerts.some(
-        (a) => a.user_id === alert.user_id && a.alert_status === 'restricted'
+        (a) => a.id !== alert.id && a.user_id === alert.user_id && a.alert_status === 'restricted'
       );
       if (!stillRestricted) {
         const acc = db.accounts.find((a) => a.user.id === alert.user_id);
         if (acc && acc.user.is_restricted) {
           acc.user.is_restricted = false;
-          acc.user.verification_status = 'approved';
+          acc.user.verification_status = acc.user.role === 'intervenant' ? 'approved' : 'approved';
         }
       }
     }
@@ -1239,11 +1520,46 @@ export const handlers = [
       verification_status?: PublicUser['verification_status'];
       is_restricted?: boolean;
     };
-    if (body.role) acc.user.role = body.role;
-    if (body.verification_status) acc.user.verification_status = body.verification_status;
+    const activeUser = getActiveUser();
+    if (activeUser && activeUser.id === id) {
+      const wantsRestrict = body.is_restricted === true || body.verification_status === 'restricted';
+      const wantsDemote = Boolean(body.role && body.role !== 'admin');
+      if (wantsRestrict || wantsDemote) {
+        return HttpResponse.json(
+          { message: 'Impossible de restreindre ou rétrograder votre propre compte administrateur.' },
+          { status: 422 }
+        );
+      }
+    }
+    const previousRole = acc.user.role;
+    if (body.role) {
+      acc.user.role = body.role;
+      if (body.role !== 'intervenant' && !acc.user.is_restricted && !body.verification_status) {
+        acc.user.verification_status = 'approved';
+      } else if (
+        body.role === 'intervenant' &&
+        previousRole !== 'intervenant' &&
+        !acc.user.is_restricted &&
+        !body.verification_status
+      ) {
+        acc.user.verification_status = 'pending';
+      }
+    }
+    if (body.verification_status) {
+      if (body.verification_status === 'restricted') {
+        acc.user.is_restricted = true;
+        acc.user.verification_status = 'restricted';
+      } else {
+        acc.user.is_restricted = false;
+        acc.user.verification_status =
+          acc.user.role === 'intervenant' ? body.verification_status : 'approved';
+      }
+    }
     if (typeof body.is_restricted === 'boolean') {
       acc.user.is_restricted = body.is_restricted;
-      if (!body.is_restricted && acc.user.verification_status === 'restricted') {
+      if (body.is_restricted) {
+        acc.user.verification_status = 'restricted';
+      } else if (acc.user.verification_status === 'restricted') {
         acc.user.verification_status = 'approved';
       }
     }
@@ -1251,7 +1567,43 @@ export const handlers = [
   }),
 
   http.get('*/api/v1/admin/ledger', () => {
-    return HttpResponse.json({ data: getMockDb().ledger });
+    const db = getMockDb();
+    const rate = db.settings.commission_percent ?? 5;
+    let collectedFeesXof = 0;
+    let escrowedVolumeXof = 0;
+    let releasedVolumeXof = 0;
+
+    for (const p of db.payments) {
+      const fee = p.fee_xof > 0 ? p.fee_xof : Math.max(500, Math.round((p.amount_xof * rate) / 100));
+      if (
+        p.state === 'escrowed' ||
+        p.state === 'payout_sent' ||
+        p.state === 'awaiting_confirmation' ||
+        p.state === 'closed'
+      ) {
+        collectedFeesXof += fee;
+      }
+      if (p.state === 'escrowed' || p.state === 'disputed') {
+        escrowedVolumeXof += p.amount_xof;
+      }
+      if (
+        p.state === 'payout_sent' ||
+        p.state === 'awaiting_confirmation' ||
+        p.state === 'closed'
+      ) {
+        releasedVolumeXof += p.amount_xof;
+      }
+    }
+
+    return HttpResponse.json({
+      data: db.ledger,
+      summary: {
+        collected_fees_xof: collectedFeesXof,
+        escrowed_volume_xof: escrowedVolumeXof,
+        released_volume_xof: releasedVolumeXof,
+        commission_percent: rate,
+      },
+    });
   }),
 
   http.get('*/api/v1/admin/settings', () => {

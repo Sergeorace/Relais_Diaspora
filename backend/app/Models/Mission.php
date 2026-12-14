@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Casts\SafeEncrypted;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -31,6 +32,12 @@ class Mission extends Model
         'handover_code_expires_at',
         'handover_code_used_at',
         'handover_code_attempts',
+        'reference',
+        'current_zone',
+        'progress_percent',
+        'delivery_code_preview',
+        'steps_json',
+        'milestones_json',
     ];
 
     /**
@@ -44,6 +51,12 @@ class Mission extends Model
         'handover_code_expires_at',
         'handover_code_used_at',
         'handover_code_attempts',
+        'reference',
+        'current_zone',
+        'progress_percent',
+        'delivery_code_preview',
+        'steps_json',
+        'milestones_json',
     ];
 
     /**
@@ -60,6 +73,10 @@ class Mission extends Model
             'handover_code_expires_at' => 'datetime',
             'handover_code_used_at' => 'datetime',
             'handover_code_attempts' => 'integer',
+            'progress_percent' => 'integer',
+            'delivery_code_preview' => SafeEncrypted::class,
+            'steps_json' => 'array',
+            'milestones_json' => 'array',
         ];
     }
 

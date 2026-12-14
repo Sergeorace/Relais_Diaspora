@@ -4,6 +4,7 @@ import {
   savePersistedNotificationReadAll,
   savePersistedNotificationReadIds,
 } from '../lib/offlineStore';
+import { useAppStore } from '../lib/store';
 import { apiRequest } from '../services/api';
 import type { AppNotificationItem } from '../types/domain';
 
@@ -33,13 +34,15 @@ export async function dispatchSystemNotification(title: string, body: string): P
 }
 
 export function useNotifications() {
+  const userId = useAppStore((s) => s.currentUser?.id ?? null);
+
   return useQuery<AppNotificationItem[]>({
-    queryKey: ['notifications'],
+    queryKey: ['notifications', userId ?? 'anon'],
     queryFn: async () => {
       try {
         const [res, persisted] = await Promise.all([
           apiRequest<{ data: AppNotificationItem[] }>('/notifications'),
-          getPersistedNotificationReadState(),
+          getPersistedNotificationReadState(userId),
         ]);
         const readSet = new Set(persisted.readIds);
         return res.data.map((n) => {
@@ -55,19 +58,29 @@ export function useNotifications() {
         return [];
       }
     },
-    staleTime: 15_000,
+    staleTime: 10_000,
+    refetchInterval: 15_000,
+    refetchIntervalInBackground: false,
+    refetchOnWindowFocus: true,
   });
 }
 
 export function useMarkNotificationReadMutation() {
   const queryClient = useQueryClient();
+
   return useMutation({
     mutationFn: async (id: number) => {
-      await savePersistedNotificationReadIds([id]);
+      const userId = useAppStore.getState().currentUser?.id ?? null;
+      await savePersistedNotificationReadIds([id], userId);
       return apiRequest(`/notifications/${id}/read`, { method: 'POST' });
     },
+    onMutate: async (id: number) => {
+      queryClient.setQueriesData<AppNotificationItem[]>({ queryKey: ['notifications'] }, (old = []) =>
+        old.map((n) => (n.id === id ? { ...n, read: true } : n))
+      );
+    },
     onSuccess: (_data, id) => {
-      queryClient.setQueryData<AppNotificationItem[]>(['notifications'], (old = []) =>
+      queryClient.setQueriesData<AppNotificationItem[]>({ queryKey: ['notifications'] }, (old = []) =>
         old.map((n) => (n.id === id ? { ...n, read: true } : n))
       );
     },
@@ -76,15 +89,26 @@ export function useMarkNotificationReadMutation() {
 
 export function useMarkAllNotificationsReadMutation() {
   const queryClient = useQueryClient();
+
   return useMutation({
     mutationFn: async () => {
-      const existing = queryClient.getQueryData<AppNotificationItem[]>(['notifications']) ?? [];
-      await savePersistedNotificationReadIds(existing.map((n) => n.id));
-      await savePersistedNotificationReadAll();
+      const userId = useAppStore.getState().currentUser?.id ?? null;
+      const existing =
+        queryClient.getQueryData<AppNotificationItem[]>(['notifications', userId ?? 'anon']) ?? [];
+      await savePersistedNotificationReadIds(
+        existing.map((n) => n.id),
+        userId
+      );
+      await savePersistedNotificationReadAll(userId);
       return apiRequest('/notifications/read-all', { method: 'POST' });
     },
+    onMutate: async () => {
+      queryClient.setQueriesData<AppNotificationItem[]>({ queryKey: ['notifications'] }, (old = []) =>
+        old.map((n) => ({ ...n, read: true }))
+      );
+    },
     onSuccess: () => {
-      queryClient.setQueryData<AppNotificationItem[]>(['notifications'], (old = []) =>
+      queryClient.setQueriesData<AppNotificationItem[]>({ queryKey: ['notifications'] }, (old = []) =>
         old.map((n) => ({ ...n, read: true }))
       );
     },

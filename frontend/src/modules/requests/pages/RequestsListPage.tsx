@@ -7,7 +7,12 @@ import { Card } from '../../../components/ui/Card';
 import { Badge } from '../../../components/ui/Badge';
 import { Button } from '../../../components/ui/Button';
 import { CardSkeleton } from '../../../components/ui/Skeleton';
-import { formatCurrency, matchesSearch } from '../../../lib/format';
+import {
+  formatCurrency,
+  matchesSearch,
+  searchKeywordsForStatus,
+  searchKeywordsForType,
+} from '../../../lib/format';
 import { useAppStore } from '../../../lib/store';
 import { useRequests } from '../api/useRequestsQueries';
 
@@ -18,7 +23,18 @@ export function RequestsListPage() {
   const { data: requests, isLoading, isError, refetch } = useRequests('all');
 
   const filtered = (requests ?? []).filter((r) =>
-    matchesSearch(searchQuery, r.reference, r.title, r.description, r.public_zone, r.type, r.status)
+    matchesSearch(
+      searchQuery,
+      r.reference,
+      r.title,
+      r.description,
+      r.public_zone,
+      r.type,
+      searchKeywordsForType(r.type),
+      r.status,
+      searchKeywordsForStatus(r.status),
+      r.client?.pseudonym
+    )
   );
 
   return (
@@ -78,16 +94,25 @@ export function RequestsListPage() {
                   <div className="flex gap-2">
                     <Link to={`/requests/${req.id}`}>
                       <Button size="sm" variant="outline">
-                        {t('offers.seeMission')}
+                        {t('extra.actionView')}
                       </Button>
                     </Link>
-                    {req.status === 'published' && (
-                      <Link to={`/offers/${req.id}`}>
+                    {req.mission_id ? (
+                      <Link to={`/missions/${req.mission_id}`}>
                         <Button size="sm">
                           <ArrowRight className="h-3.5 w-3.5" />
-                          {t('nav.offers')}
+                          {t('offers.seeMission')}
                         </Button>
                       </Link>
+                    ) : (
+                      req.status === 'published' && (
+                        <Link to={`/offers/${req.id}`}>
+                          <Button size="sm">
+                            <ArrowRight className="h-3.5 w-3.5" />
+                            {t('nav.offers')}
+                          </Button>
+                        </Link>
+                      )
                     )}
                   </div>
                 </div>

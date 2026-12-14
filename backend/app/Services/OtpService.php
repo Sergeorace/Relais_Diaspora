@@ -6,6 +6,7 @@ use App\Models\User;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Mail;
 use Illuminate\Validation\ValidationException;
 
 class OtpService
@@ -35,6 +36,27 @@ class OtpService
                 'email' => $user->email,
                 'code' => $plainCode,
             ]);
+        }
+
+        if (!app()->environment('testing') && (!app()->environment('local') || config('mail.default') !== 'log')) {
+            try {
+                Mail::raw(
+                    "Votre code de vérification Relais Diaspora est : {$plainCode}\nCe code est valable 10 minutes.",
+                    function ($message) use ($user): void {
+                        $message->to($user->email)
+                            ->subject('Code de vérification — Relais Diaspora');
+                    }
+                );
+            } catch (\Throwable $e) {
+                Log::error('Échec envoi e-mail OTP.', [
+                    'email' => $user->email,
+                    'error' => $e->getMessage(),
+                ]);
+
+                if (app()->isProduction()) {
+                    throw $e;
+                }
+            }
         }
     }
 

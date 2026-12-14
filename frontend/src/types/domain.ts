@@ -130,6 +130,21 @@ export interface ChatMessageItem {
   created_at: string;
 }
 
+export interface MessageBackupItem {
+  id: number;
+  message_id: number | string | null;
+  mission_id: number;
+  mission_reference: string;
+  event_type: 'created' | 'edited' | 'deleted';
+  original_body: string;
+  raw_body?: string | null;
+  attachment_url?: string | null;
+  moderation_action: 'allowed' | 'masked' | 'blocked' | 'alert_only';
+  sender: PublicUser | null;
+  actor_pseudonym?: string | null;
+  created_at: string;
+}
+
 export interface PaymentItem {
   id: number;
   mission_id: number;
@@ -187,6 +202,7 @@ export interface DisputeItem {
   decision?: 'release_to_intervenant' | 'refund_to_client';
   decision_note?: string | null;
   over_72h: boolean;
+  timeout_hours?: number;
 }
 
 export interface ReceiptBranding {

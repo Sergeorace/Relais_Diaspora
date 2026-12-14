@@ -1,6 +1,20 @@
-import { getAccessToken } from './auth';
+import { clearAccessToken, getAccessToken } from './auth';
 
 const API_BASE = import.meta.env.VITE_API_BASE_URL || '/api/v1';
+
+const PUBLIC_AUTH_PATHS = new Set([
+  '/auth/login',
+  '/auth/register',
+  '/auth/verify-otp',
+  '/auth/resend-otp',
+]);
+
+type UnauthorizedHandler = (info: { path: string; hadToken: boolean }) => void;
+let unauthorizedHandler: UnauthorizedHandler | null = null;
+
+export function setUnauthorizedHandler(handler: UnauthorizedHandler | null): void {
+  unauthorizedHandler = handler;
+}
 
 export class ApiError extends Error {
   status: number;
@@ -60,6 +74,15 @@ export async function apiRequest<T>(path: string, options: RequestInit = {}): Pr
 
   const payload = await response.json().catch(() => ({}));
   if (!response.ok) {
+    const normalizedPath = path.split('?')[0];
+    if (
+      response.status === 401 &&
+      !PUBLIC_AUTH_PATHS.has(normalizedPath) &&
+      getAccessToken() === token
+    ) {
+      clearAccessToken();
+      unauthorizedHandler?.({ path: normalizedPath, hadToken: Boolean(token) });
+    }
     const msg =
       typeof (payload as { message?: string }).message === 'string'
         ? (payload as { message: string }).message

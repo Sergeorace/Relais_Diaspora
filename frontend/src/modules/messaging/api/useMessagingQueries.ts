@@ -1,9 +1,9 @@
 import { useEffect } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { apiRequest } from '../../../services/api';
+import { ApiError, apiRequest } from '../../../services/api';
 import { getRealtimeClient } from '../../../services/realtime';
 import { cacheMissionMessages, readCachedMessages } from '../../../lib/offlineStore';
-import type { CallTokenResponse, ChatMessageItem } from '../types';
+import type { CallTokenResponse, ChatMessageItem, MessageBackupItem } from '../types';
 
 const CHAT_CHANNEL_NAME = 'relais-diaspora-chat';
 
@@ -38,7 +38,16 @@ export function useMissionMessages(missionId: number | undefined) {
       const echo = getRealtimeClient();
       if (echo) {
         const channel = echo.private(`mission.${missionId}`);
+        channel.listen('.message.sent', () => {
+          void queryClient.invalidateQueries({ queryKey: ['messages', missionId] });
+        });
         channel.listen('MessageSent', () => {
+          void queryClient.invalidateQueries({ queryKey: ['messages', missionId] });
+        });
+        channel.listen('.messages.read', () => {
+          void queryClient.invalidateQueries({ queryKey: ['messages', missionId] });
+        });
+        channel.listen('MessagesRead', () => {
           void queryClient.invalidateQueries({ queryKey: ['messages', missionId] });
         });
         return () => {
@@ -56,6 +65,7 @@ export function useMissionMessages(missionId: number | undefined) {
   return useQuery<ChatMessageView[]>({
     queryKey: ['messages', missionId],
     enabled: Boolean(missionId),
+    refetchInterval: import.meta.env.VITE_USE_MOCKS === 'true' ? false : 4000,
     queryFn: async () => {
       if (!missionId) return [];
       try {
@@ -65,6 +75,7 @@ export function useMissionMessages(missionId: number | undefined) {
         await cacheMissionMessages(missionId, res.data);
         return res.data;
       } catch (err) {
+        if (err instanceof ApiError) throw err;
         const cached = await readCachedMessages(missionId);
         if (cached.length > 0) return cached;
         throw err;
@@ -86,10 +97,9 @@ export function useSendMessageMutation(missionId: number) {
       );
     },
     onSuccess: (res) => {
-      queryClient.setQueryData<ChatMessageItem[]>(['messages', missionId], (old = []) => [
-        ...old,
-        res.data,
-      ]);
+      queryClient.setQueryData<ChatMessageItem[]>(['messages', missionId], (old = []) =>
+        old.some((m) => m.id === res.data.id) ? old : [...old, res.data]
+      );
       void queryClient.invalidateQueries({ queryKey: ['notifications'] });
       broadcastChatUpdate(missionId);
 
@@ -158,6 +168,19 @@ export function useCallTokenMutation(missionId: number) {
         method: 'POST',
         body: JSON.stringify({ kind }),
       });
+    },
+  });
+}
+
+export function useMissionMessageBackups(missionId: number | undefined, enabled = true) {
+  return useQuery<MessageBackupItem[]>({
+    queryKey: ['message-backups', missionId],
+    enabled: Boolean(missionId) && enabled,
+    queryFn: async () => {
+      const res = await apiRequest<{ data: MessageBackupItem[] }>(
+        `/missions/${missionId}/message-backups`
+      );
+      return res.data;
     },
   });
 }

@@ -65,6 +65,11 @@ export function UserSettingsPage() {
     }
   };
 
+  const handleEnablePush = async () => {
+    const ok = await subscribe();
+    showToast(ok ? t('auth.pushEnabled') : t('common.retry'), ok ? 'success' : 'warning');
+  };
+
   return (
     <AppShell>
       <div className="space-y-5">
@@ -145,7 +150,7 @@ export function UserSettingsPage() {
                 variant={pushEnabled ? 'outline' : 'primary'}
                 disabled={pushEnabled}
                 loading={subscribing}
-                onClick={() => void subscribe()}
+                onClick={() => void handleEnablePush()}
               >
                 {pushEnabled ? t('auth.pushEnabled') : t('auth.enablePush')}
               </Button>

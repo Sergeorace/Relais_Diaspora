@@ -19,7 +19,7 @@ import { useCallTokenMutation } from '../api/useMessagingQueries';
 
 export function CallPage() {
   const { missionId: rawId } = useParams();
-  const missionId = Number(rawId) || 1042;
+  const missionId = Number(rawId) || 0;
   const [searchParams] = useSearchParams();
   const kind = searchParams.get('kind') === 'video' ? 'video' : 'audio';
   const { t } = useTranslation();
@@ -27,19 +27,25 @@ export function CallPage() {
   const user = useAppStore((s) => s.currentUser);
   const showToast = useAppStore((s) => s.showToast);
 
-  const { data: mission } = useMissionDetail(missionId);
+  const {
+    data: mission,
+    isLoading: missionLoading,
+    isError: missionError,
+  } = useMissionDetail(missionId || undefined);
   const tokenMutation = useCallTokenMutation(missionId);
 
   const connRef = useRef<LiveKitConnection | null>(null);
   const localVideoRef = useRef<HTMLVideoElement | null>(null);
 
   const [connected, setConnected] = useState(false);
+  const [isFallback, setIsFallback] = useState(false);
   const [muted, setMuted] = useState(false);
   const [cameraOn, setCameraOn] = useState(kind === 'video');
   const [speaker, setSpeaker] = useState(true);
   const [seconds, setSeconds] = useState(0);
 
   useEffect(() => {
+    if (!missionId || !mission) return;
     let cancelled = false;
     const init = async () => {
       try {
@@ -52,11 +58,15 @@ export function CallPage() {
         }
         connRef.current = conn;
         setConnected(true);
+        setIsFallback(conn.isMocked && import.meta.env.VITE_USE_MOCKS !== 'true');
         if (localVideoRef.current && conn.localStream) {
           localVideoRef.current.srcObject = conn.localStream;
         }
       } catch {
-        if (!cancelled) setConnected(true);
+        if (!cancelled) {
+          setConnected(true);
+          setIsFallback(import.meta.env.VITE_USE_MOCKS !== 'true');
+        }
       }
     };
     void init();
@@ -69,7 +79,7 @@ export function CallPage() {
       connRef.current = null;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [missionId, kind]);
+  }, [missionId, kind, mission]);
 
   const toggleMute = async () => {
     const next = !muted;
@@ -87,17 +97,33 @@ export function CallPage() {
     await connRef.current?.disconnect();
     connRef.current = null;
     showToast(t('messaging.callEnded'), 'info');
-    navigate(`/missions/${missionId}`);
+    navigate(missionId ? `/missions/${missionId}` : '/missions');
   };
 
   const peerName = mission
     ? user?.role === 'intervenant'
       ? mission.client.pseudonym
-      : mission.intervenant.pseudonym
-    : 'Intervenant K.';
+      : user?.role === 'responsable' || user?.role === 'admin'
+        ? `${mission.client.pseudonym} ↔ ${mission.intervenant.pseudonym}`
+        : mission.intervenant.pseudonym
+    : '—';
 
   const mins = String(Math.floor(seconds / 60)).padStart(2, '0');
   const secs = String(seconds % 60).padStart(2, '0');
+
+  if (!missionId || (!missionLoading && (missionError || !mission))) {
+    return (
+      <div className="flex min-h-screen flex-col items-center justify-center gap-4 bg-[#0b0b0b] p-6 text-center text-white">
+        <ShieldCheck className="h-10 w-10 text-[#f94e06]" />
+        <p className="max-w-md text-sm font-semibold text-neutral-200">
+          {t('messaging.missionUnavailable')}
+        </p>
+        <Button variant="primary" onClick={() => navigate('/missions')}>
+          {t('nav.missions')}
+        </Button>
+      </div>
+    );
+  }
 
   return (
     <div className="flex min-h-screen flex-col items-center justify-between bg-[#0b0b0b] p-6 text-white">
@@ -125,7 +151,7 @@ export function CallPage() {
           <div className="relative grid w-full gap-4 sm:grid-cols-2">
             <div className="flex aspect-video flex-col items-center justify-center rounded-3xl border border-white/15 bg-white/5 p-4">
               <div className="flex h-20 w-20 items-center justify-center rounded-full bg-[#f94e06] text-3xl font-black text-white">
-                {peerName[0]}
+                {peerName[0] ?? '?'}
               </div>
               <p className="mt-3 font-bold">{peerName}</p>
             </div>
@@ -144,7 +170,7 @@ export function CallPage() {
           </div>
         ) : (
           <div className="flex h-28 w-28 items-center justify-center rounded-full bg-[#f94e06] text-4xl font-black text-white shadow-2xl ring-8 ring-white/10">
-            {peerName[0]}
+            {peerName[0] ?? '?'}
           </div>
         )}
 
@@ -153,6 +179,14 @@ export function CallPage() {
           <p className="mt-1 text-xs text-neutral-400">
             #{missionId} · {t('messaging.callPrivacy')}
           </p>
+          {isFallback && (
+            <p
+              role="status"
+              className="mt-2 inline-block rounded-full bg-amber-500/20 px-3 py-1 text-[11px] font-semibold text-amber-300"
+            >
+              {t('messaging.callLocalFallback')}
+            </p>
+          )}
         </div>
       </div>
 

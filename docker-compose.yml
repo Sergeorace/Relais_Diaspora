@@ -25,7 +25,7 @@ services:
       - edge
     restart: unless-stopped
     healthcheck:
-      test: [ "CMD-SHELL", "curl -fsS http://127.0.0.1:8080/healthz || exit 1" ]
+      test: [ "CMD-SHELL", "curl -fsS -H \"Host: localhost\" http://127.0.0.1:8080/healthz || exit 1" ]
       interval: 15s
       timeout: 5s
       retries: 5
@@ -52,6 +52,14 @@ services:
     build:
       context: .
       dockerfile: infra/nginx/Dockerfile
+      args:
+        VITE_USE_MOCKS: "false"
+        VITE_API_BASE_URL: "/api/v1"
+        VITE_VAPID_PUBLIC_KEY: ${VITE_VAPID_PUBLIC_KEY:-${VAPID_PUBLIC_KEY:-}}
+        VITE_REVERB_APP_KEY: ${VITE_REVERB_APP_KEY:-${REVERB_APP_KEY:-relais-reverb-key}}
+        VITE_REVERB_HOST: ${VITE_REVERB_HOST:-}
+        VITE_REVERB_PORT: ${VITE_REVERB_PORT:-}
+        VITE_REVERB_SCHEME: ${VITE_REVERB_SCHEME:-}
     container_name: relais_nginx
     volumes:
       - ./docs/api:/usr/share/nginx/html/docs-spec:ro
@@ -73,6 +81,7 @@ services:
   # RESEAU APP : API Laravel 13 (PHP 8.4), Reverb, Worker, Simulateur, NLP
   # ============================================================================
   api:
+    image: relais-diaspora-backend:local
     build:
       context: ./backend
       dockerfile: Dockerfile
@@ -99,6 +108,7 @@ services:
       retries: 8
 
   reverb:
+    image: relais-diaspora-backend:local
     build:
       context: ./backend
       dockerfile: Dockerfile
@@ -118,6 +128,7 @@ services:
     restart: unless-stopped
 
   worker:
+    image: relais-diaspora-backend:local
     build:
       context: ./backend
       dockerfile: Dockerfile

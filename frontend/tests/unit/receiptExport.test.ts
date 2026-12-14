@@ -81,6 +81,24 @@ describe('Receipt PDF and Excel exports', () => {
     expect(pdfText).toContain('Akouvi D.');
     expect(pdfText).toContain('#REQ-201');
 
+    const backendPayloadPdf = buildPersonalDataPdfBytes({
+      exported_at: '2026-12-09T10:07:44Z',
+      user: {
+        pseudonym: 'Koffi M.',
+        role: 'intervenant',
+        verification_status: 'approved',
+        rating_average: 4.9,
+      },
+      requests: [],
+      missions: [{ reference: 'RD-2026-0001' }],
+      payments: [],
+    });
+    const backendPdfText = new TextDecoder('latin1').decode(backendPayloadPdf);
+    expect(backendPdfText).toContain('Koffi M.');
+    expect(backendPdfText).toContain('intervenant');
+    expect(backendPdfText).toContain('approved');
+    expect(backendPdfText).toContain('4.9 / 5');
+
     const xlsxBytes = buildLedgerXlsxBytes([
       {
         id: 1,
@@ -98,6 +116,8 @@ describe('Receipt PDF and Excel exports', () => {
     expect(xlsxBytes[0]).toBe(0x50);
     expect(xlsxBytes[1]).toBe(0x4b);
     const xlsxText = new TextDecoder('utf-8').decode(xlsxBytes);
+    expect(xlsxText).toContain('<cols>');
+    expect(xlsxText).toContain('customWidth="1"');
     expect(xlsxText).toContain('mission.closed');
     expect(xlsxText).toContain('#1042');
   });

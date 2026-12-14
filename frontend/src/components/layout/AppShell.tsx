@@ -16,6 +16,7 @@ import {
   Settings,
   Users,
   Search,
+  ArrowRight,
   X,
   Moon,
   Sun,
@@ -27,6 +28,7 @@ import { BrandMark } from '../shared/BrandMark';
 import { OfflineBanner } from './OfflineBanner';
 import { NotificationsPopover } from './NotificationsPopover';
 import { useAppStore } from '../../lib/store';
+import { getHomeRouteForRole } from '../../services/auth';
 import { useNotifications } from '../../hooks/useNotifications';
 import { useLogoutMutation } from '../../modules/auth/api/useAuthQueries';
 import type { UserRole } from '../../types/domain';
@@ -96,8 +98,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const unreadCount = notifications.filter((n) => !n.read).length;
 
   const handleLogout = async () => {
-    await logoutMutation.mutateAsync();
-    navigate('/login');
+    try {
+      await logoutMutation.mutateAsync();
+    } finally {
+      navigate('/login');
+    }
   };
 
   const role: UserRole = user?.role ?? 'client';
@@ -109,52 +114,61 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     if (p.startsWith('/notifications')) return t('extra.searchNotifications');
     if (p.startsWith('/payments')) return t('extra.searchPayments');
     if (p.startsWith('/offers') || p.startsWith('/provider/offers')) return t('extra.searchOffers');
-    if (p.startsWith('/messages')) return t('extra.searchMessages');
+    if (p.startsWith('/messages') || p.startsWith('/call/')) return t('extra.searchMessages');
     if (p.startsWith('/moderation/disputes')) return t('extra.searchDisputes');
     if (p.startsWith('/moderation')) return t('extra.searchAlerts');
     if (p.startsWith('/admin/users')) return t('extra.searchUsers');
     if (p.startsWith('/admin/providers')) return t('extra.searchProviders');
     if (p.startsWith('/admin/ledger')) return t('extra.searchLedger');
+    if (p === '/admin' || p === '/admin/') return t('extra.searchAdminOverview');
+    if (p.startsWith('/requests')) return t('extra.searchRequests');
+    if (p === '/profile' || p === '/settings' || p.startsWith('/admin/settings')) {
+      if (role === 'admin') return t('extra.searchUsers');
+      if (role === 'responsable') return t('extra.searchAlerts');
+    }
     return t('common.searchMission');
+  })();
+
+  const searchSubmitTarget = (() => {
+    const p = location.pathname;
+    if (p === '/requests/new' || /^\/requests\/\d+/.test(p)) {
+      return role === 'intervenant' ? '/provider/missions' : '/requests';
+    }
+    if (/^\/missions\/\d+/.test(p)) {
+      return '/missions';
+    }
+    if (/^\/call\/\d+/.test(p)) {
+      return p.replace(/^\/call\//, '/messages/');
+    }
+    if (p.startsWith('/call/')) {
+      return '/messages';
+    }
+    if (p === '/profile' || p === '/settings' || p === '/admin/settings') {
+      if (role === 'admin') return '/admin/users';
+      if (role === 'responsable') return '/moderation';
+      return '/missions';
+    }
+    return null;
   })();
 
   const handleSearchSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    const p = location.pathname;
-    const isDetailOrSettings =
-      p === '/profile' ||
-      p === '/settings' ||
-      p === '/admin/settings' ||
-      p === '/requests/new' ||
-      /^\/requests\/\d+/.test(p) ||
-      /^\/missions\/\d+/.test(p) ||
-      p.startsWith('/call/');
-    if (!isDetailOrSettings) return;
-    if (role === 'admin') {
-      navigate('/admin/users');
-    } else if (role === 'responsable') {
-      navigate('/moderation');
-    } else {
-      navigate('/missions');
-    }
+    if (!searchSubmitTarget) return;
+    navigate(searchSubmitTarget);
   };
 
   return (
-    <div className="flex min-h-screen bg-[#cce5cf] text-[#0b0b0b] lg:h-screen lg:overflow-hidden dark:bg-[#0c120e] dark:text-neutral-100">
-      {/* Static fixed-height desktop sidebar */}
-      <aside className="hidden w-64 shrink-0 flex-col justify-between bg-[#0b0b0b] px-5 py-6 text-white lg:flex lg:h-screen lg:overflow-y-auto">
-        <div className="space-y-6">
-          <div className="border-b border-white/10 pb-5">
-            <Link
-              to={
-                role === 'admin' ? '/admin' : role === 'responsable' ? '/moderation' : '/dashboard'
-              }
-            >
+    <div className="flex min-h-dvh bg-[#cce5cf] text-[#0b0b0b] dark:bg-[#0c120e] dark:text-neutral-100">
+      {/* Sticky full-viewport desktop sidebar */}
+      <aside className="hidden w-64 shrink-0 flex-col justify-between bg-[#0b0b0b] px-4 py-4 text-white lg:sticky lg:top-0 lg:flex lg:h-dvh lg:overflow-y-auto">
+        <div className="space-y-4">
+          <div className="border-b border-white/10 pb-4">
+            <Link to={getHomeRouteForRole(role)}>
               <BrandMark light />
             </Link>
           </div>
 
-          <nav aria-label={t('brand')} className="space-y-2">
+          <nav aria-label={t('brand')} className="space-y-1">
             {navItems.map((item) => {
               const Icon = item.icon;
               return (
@@ -165,7 +179,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                     item.to === '/dashboard' || item.to === '/admin' || item.to === '/moderation'
                   }
                   className={({ isActive }) =>
-                    `flex items-center gap-3.5 rounded-full px-4 py-2.5 text-sm font-semibold transition-colors ${
+                    `flex items-center gap-3.5 rounded-full px-4 py-2 text-sm font-semibold transition-colors ${
                       isActive
                         ? 'bg-[#f94e06] text-white shadow-sm'
                         : 'text-neutral-300 hover:bg-white/10 hover:text-white'
@@ -185,7 +199,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           </nav>
         </div>
 
-        <div className="mt-6 space-y-2 border-t border-white/10 pt-4">
+        <div className="mt-4 space-y-2 border-t border-white/10 pt-3">
           <Link
             to="/profile"
             className="flex items-center gap-3 rounded-2xl border border-white/10 bg-white/5 p-3 text-xs hover:bg-white/10 transition-colors"
@@ -210,34 +224,54 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         </div>
       </aside>
 
-      {/* Independent scrollable content pane */}
-      <div className="flex min-w-0 flex-1 flex-col lg:h-screen lg:overflow-hidden">
+      {/* Main content column with single natural window scroll */}
+      <div className="flex min-w-0 flex-1 flex-col">
         <header className="sticky top-0 z-20 flex h-16 shrink-0 items-center justify-between gap-3 border-b border-black/8 bg-white/95 px-4 backdrop-blur-xs lg:px-8 dark:border-white/10 dark:bg-[#0c120e]/95">
           <div className="flex items-center gap-3 lg:hidden">
-            <Link to="/dashboard">
+            <Link to={getHomeRouteForRole(role)}>
               <BrandMark />
             </Link>
           </div>
 
           <form onSubmit={handleSearchSubmit} className="relative max-w-md flex-1">
-            <Search className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-neutral-500" />
+            <button
+              type="submit"
+              aria-label={t('extra.searchSubmit')}
+              className="absolute top-1/2 left-2.5 -translate-y-1/2 rounded-full p-1 text-neutral-500 hover:text-[#f94e06] cursor-pointer"
+            >
+              <Search className="h-4 w-4" />
+            </button>
             <input
               type="search"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder={searchPlaceholder}
               aria-label={searchPlaceholder}
-              className="w-full rounded-full border border-black/10 bg-white py-2 pr-9 pl-10 text-sm text-[#0b0b0b] placeholder:text-neutral-500 [&::-webkit-search-cancel-button]:hidden dark:border-white/15 dark:bg-[#151e18] dark:text-white"
+              className={`w-full rounded-full border border-black/10 bg-white py-2 pl-10 text-sm text-[#0b0b0b] placeholder:text-neutral-500 [&::-webkit-search-cancel-button]:hidden dark:border-white/15 dark:bg-[#151e18] dark:text-white ${
+                searchQuery && searchSubmitTarget ? 'pr-16' : 'pr-9'
+              }`}
             />
             {searchQuery && (
-              <button
-                type="button"
-                onClick={() => setSearchQuery('')}
-                aria-label={t('extra.clearSearch')}
-                className="absolute top-1/2 right-2.5 -translate-y-1/2 rounded-full p-1 text-neutral-500 hover:bg-black/5 hover:text-[#0b0b0b] dark:hover:bg-white/10 dark:hover:text-white cursor-pointer"
-              >
-                <X className="h-3.5 w-3.5" />
-              </button>
+              <div className="absolute top-1/2 right-2 flex -translate-y-1/2 items-center gap-0.5">
+                {searchSubmitTarget && (
+                  <button
+                    type="submit"
+                    aria-label={t('extra.searchSubmit')}
+                    title={t('extra.searchSubmit')}
+                    className="rounded-full p-1 text-[#f94e06] hover:bg-[#f94e06]/10 cursor-pointer"
+                  >
+                    <ArrowRight className="h-3.5 w-3.5" />
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => setSearchQuery('')}
+                  aria-label={t('extra.clearSearch')}
+                  className="rounded-full p-1 text-neutral-500 hover:bg-black/5 hover:text-[#0b0b0b] dark:hover:bg-white/10 dark:hover:text-white cursor-pointer"
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              </div>
             )}
           </form>
 
@@ -288,7 +322,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
         <OfflineBanner />
 
-        <main className="w-full flex-1 lg:overflow-y-auto">
+        <main className="w-full flex-1">
           <div className="mx-auto w-full max-w-6xl p-4 pb-24 lg:px-8 lg:py-6 lg:pb-10">
             {children}
           </div>

@@ -16,14 +16,47 @@ export function RequestDetailPage() {
   const { id } = useParams();
   const requestId = Number(id);
   const { t } = useTranslation();
+  const user = useAppStore((s) => s.currentUser);
   const currency = useAppStore((s) => s.currency);
-  const { data: req, isLoading } = useRequestDetail(requestId);
+  const showToast = useAppStore((s) => s.showToast);
+  const { data: req, isLoading, isError, refetch } = useRequestDetail(requestId);
   const cancelMutation = useCancelRequestMutation();
+  const isProvider = user?.role === 'intervenant';
+  const canCancel = Boolean(
+    req &&
+      req.status === 'published' &&
+      !isProvider &&
+      (user?.role === 'admin' || req.client.id === user?.id)
+  );
+
+  const handleCancel = async () => {
+    if (!req) return;
+    try {
+      await cancelMutation.mutateAsync(req.id);
+      showToast(t('extra.statusCancelled'), 'info');
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : t('common.retry'), 'error');
+    }
+  };
 
   return (
     <AppShell>
-      {isLoading || !req ? (
+      {isLoading ? (
         <CardSkeleton />
+      ) : isError || !req ? (
+        <Card className="mx-auto max-w-md space-y-3 text-center">
+          <p className="text-sm font-medium">{t('common.noResults')}</p>
+          <div className="flex justify-center gap-2">
+            <Button size="sm" variant="outline" onClick={() => void refetch()}>
+              {t('common.retry')}
+            </Button>
+            <Link to="/requests">
+              <Button size="sm" variant="secondary">
+                {t('requests.myRequestsTitle')}
+              </Button>
+            </Link>
+          </div>
+        </Card>
       ) : (
         <div className="mx-auto max-w-2xl space-y-5">
           <div className="flex flex-wrap items-center justify-between gap-2">
@@ -59,12 +92,12 @@ export function RequestDetailPage() {
             )}
 
             <div className="flex flex-wrap justify-between gap-2 border-t border-black/10 pt-4 dark:border-white/10">
-              {req.status === 'published' && (
+              {canCancel && (
                 <Button
                   variant="outline"
                   size="sm"
                   loading={cancelMutation.isPending}
-                  onClick={() => void cancelMutation.mutateAsync(req.id)}
+                  onClick={() => void handleCancel()}
                 >
                   {t('requests.cancelRequest')}
                 </Button>
@@ -73,6 +106,10 @@ export function RequestDetailPage() {
               {req.mission_id ? (
                 <Link to={`/missions/${req.mission_id}`}>
                   <Button size="sm">{t('offers.seeMission')}</Button>
+                </Link>
+              ) : isProvider ? (
+                <Link to="/provider/missions">
+                  <Button size="sm">{t('offers.availableTitle')}</Button>
                 </Link>
               ) : (
                 <Link to={`/offers/${req.id}`}>

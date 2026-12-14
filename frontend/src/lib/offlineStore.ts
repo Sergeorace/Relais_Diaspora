@@ -26,31 +26,44 @@ export interface PersistedNotificationReadState {
   readAllBeforeMs: number;
 }
 
-export async function getPersistedNotificationReadState(): Promise<PersistedNotificationReadState> {
+function notifReadStateKey(userId?: number | string | null): string {
+  return `notif_read_state:${userId ?? 'anon'}`;
+}
+
+export async function getPersistedNotificationReadState(
+  userId?: number | string | null
+): Promise<PersistedNotificationReadState> {
   const db = await getDb().catch(() => null);
   if (!db) return { readIds: [], readAllBeforeMs: 0 };
-  const saved = await db.get('meta', 'notif_read_state').catch(() => null);
+  const saved = await db.get('meta', notifReadStateKey(userId)).catch(() => null);
   return saved && typeof saved === 'object'
     ? (saved as PersistedNotificationReadState)
     : { readIds: [], readAllBeforeMs: 0 };
 }
 
-export async function savePersistedNotificationReadIds(ids: number[]): Promise<void> {
+export async function savePersistedNotificationReadIds(
+  ids: number[],
+  userId?: number | string | null
+): Promise<void> {
   const db = await getDb().catch(() => null);
   if (!db) return;
-  const current = await getPersistedNotificationReadState();
+  const key = notifReadStateKey(userId);
+  const current = await getPersistedNotificationReadState(userId);
   const merged = Array.from(new Set([...current.readIds, ...ids])).slice(-200);
-  await db.put('meta', { ...current, readIds: merged }, 'notif_read_state');
+  await db.put('meta', { ...current, readIds: merged }, key);
 }
 
-export async function savePersistedNotificationReadAll(): Promise<void> {
+export async function savePersistedNotificationReadAll(
+  userId?: number | string | null
+): Promise<void> {
   const db = await getDb().catch(() => null);
   if (!db) return;
-  const current = await getPersistedNotificationReadState();
+  const key = notifReadStateKey(userId);
+  const current = await getPersistedNotificationReadState(userId);
   await db.put(
     'meta',
     { readIds: current.readIds, readAllBeforeMs: Date.now() },
-    'notif_read_state'
+    key
   );
 }
 
@@ -141,4 +154,18 @@ export async function removeOfflineAction(id: string): Promise<void> {
   const db = await getDb().catch(() => null);
   if (!db) return;
   await db.delete('queue', id);
+}
+
+export async function clearOfflineUserCaches(): Promise<void> {
+  const db = await getDb().catch(() => null);
+  if (!db) return;
+  const metaKeys = await db.getAllKeys('meta').catch(() => []);
+  const notifKeys = metaKeys.filter(
+    (k) => typeof k === 'string' && k.startsWith('notif_read_state')
+  );
+  await Promise.all([
+    db.clear('missions'),
+    db.clear('messages'),
+    ...notifKeys.map((k) => db.delete('meta', k)),
+  ]).catch(() => undefined);
 }

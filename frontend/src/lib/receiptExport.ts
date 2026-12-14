@@ -530,7 +530,7 @@ export async function downloadReceiptPdf(
 }
 
 export function buildPersonalDataPdfBytes(data: Record<string, unknown>): Uint8Array {
-  const profile = (data.profile ?? {}) as Record<string, unknown>;
+  const profile = (data.profile ?? data.user ?? {}) as Record<string, unknown>;
   const requests = Array.isArray(data.requests) ? data.requests : [];
   const missions = Array.isArray(data.missions) ? data.missions : [];
   const payments = Array.isArray(data.payments) ? data.payments : [];
@@ -740,6 +740,17 @@ function createStoredZip(entries: Array<{ name: string; content: string }>): Uin
 }
 
 function buildTabularXlsxBytes(sheetName: string, rows: Array<Array<string | number>>): Uint8Array {
+  const maxCols = rows.reduce((max, row) => Math.max(max, row.length), 0);
+  const colsXml = Array.from({ length: maxCols }, (_, cIdx) => {
+    const maxLen = rows.reduce(
+      (len, row) => Math.max(len, String(row[cIdx] ?? '').length),
+      8
+    );
+    const width = Math.min(60, maxLen + 4).toFixed(2);
+    const colIndex = cIdx + 1;
+    return `<col min="${colIndex}" max="${colIndex}" width="${width}" customWidth="1"/>`;
+  }).join('');
+
   const rowsXml = rows
     .map((cells, rIdx) => {
       const r = rIdx + 1;
@@ -758,6 +769,7 @@ function buildTabularXlsxBytes(sheetName: string, rows: Array<Array<string | num
   const sheetXml =
     '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
     '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">' +
+    (colsXml ? `<cols>${colsXml}</cols>` : '') +
     `<sheetData>${rowsXml}</sheetData>` +
     '</worksheet>';
 

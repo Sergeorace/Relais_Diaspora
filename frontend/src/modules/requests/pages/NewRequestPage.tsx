@@ -60,7 +60,9 @@ export function NewRequestPage() {
   ];
 
   const handlePhotoUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
+    const input = e.target;
+    const file = input.files?.[0];
+    input.value = '';
     if (!file) return;
     try {
       const compressed = await compressAndStripExif(file);
@@ -220,12 +222,21 @@ export function NewRequestPage() {
               {photos.length > 0 && (
                 <div className="flex flex-wrap gap-2">
                   {photos.map((src, idx) => (
-                    <img
-                      key={idx}
-                      src={src}
-                      alt={`${idx + 1}`}
-                      className="h-14 w-14 rounded-lg object-cover border border-black/10"
-                    />
+                    <div key={idx} className="relative">
+                      <img
+                        src={src}
+                        alt={`${idx + 1}`}
+                        className="h-14 w-14 rounded-lg object-cover border border-black/10"
+                      />
+                      <button
+                        type="button"
+                        aria-label={`${t('extra.deletePhoto')} ${idx + 1}`}
+                        onClick={() => setPhotos((prev) => prev.filter((_, i) => i !== idx))}
+                        className="absolute -top-1.5 -right-1.5 cursor-pointer rounded-full bg-red-600 px-1.5 text-[10px] font-bold text-white shadow"
+                      >
+                        ×
+                      </button>
+                    </div>
                   ))}
                 </div>
               )}

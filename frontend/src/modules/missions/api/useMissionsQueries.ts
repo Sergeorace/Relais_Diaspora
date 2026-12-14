@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { apiRequest } from '../../../services/api';
+import { ApiError, apiRequest } from '../../../services/api';
 import { cacheMissions, readCachedMissions } from '../../../lib/offlineStore';
 import type { MissionItem, MissionStatus } from '../types';
 
@@ -12,6 +12,7 @@ export function useMissions() {
         await cacheMissions(res.data);
         return res.data;
       } catch (err) {
+        if (err instanceof ApiError) throw err;
         const cached = await readCachedMissions();
         if (cached.length > 0) return cached;
         throw err;
@@ -29,6 +30,7 @@ export function useMissionDetail(missionId: number | undefined) {
         const res = await apiRequest<{ data: MissionItem }>(`/missions/${missionId}`);
         return res.data;
       } catch (err) {
+        if (err instanceof ApiError) throw err;
         const cached = await readCachedMissions();
         const found = cached.find((m) => m.id === missionId);
         if (found) return found;
@@ -85,7 +87,10 @@ export function useConfirmDeliveryMutation(missionId: number) {
 export function useValidateMilestoneMutation(missionId: number) {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: async (payload: { milestoneId: number; action: 'validate' | 'correction' }) => {
+    mutationFn: async (payload: {
+      milestoneId: number;
+      action: 'validate' | 'correction' | 'complete';
+    }) => {
       const res = await apiRequest<{ data: MissionItem }>(
         `/missions/${missionId}/milestones/${payload.milestoneId}/validate`,
         {

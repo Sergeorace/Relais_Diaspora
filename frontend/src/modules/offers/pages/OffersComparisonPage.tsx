@@ -1,5 +1,5 @@
 import React from 'react';
-import { Link, useNavigate, useParams } from 'react-router-dom';
+import { Link, Navigate, useNavigate, useParams } from 'react-router-dom';
 import { Clock, Star, CheckCircle2 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { AppShell } from '../../../components/layout/AppShell';
@@ -8,7 +8,7 @@ import { Badge } from '../../../components/ui/Badge';
 import { Button } from '../../../components/ui/Button';
 import { CardSkeleton } from '../../../components/ui/Skeleton';
 import { ContactGuardNotice } from '../../../components/shared/ContactGuardNotice';
-import { formatCurrency, matchesSearch } from '../../../lib/format';
+import { formatCurrency, matchesSearch, searchKeywordsForStatus } from '../../../lib/format';
 import { useAppStore } from '../../../lib/store';
 import { useRequestDetail, useRequests } from '../../requests';
 import { useAcceptOfferMutation } from '../api/useOffersQueries';
@@ -19,25 +19,33 @@ export function OffersComparisonPage() {
   const { t } = useTranslation();
   const navigate = useNavigate();
   const currency = useAppStore((s) => s.currency);
+  const user = useAppStore((s) => s.currentUser);
   const searchQuery = useAppStore((s) => s.searchQuery);
   const showToast = useAppStore((s) => s.showToast);
 
   const { data: requests } = useRequests('all');
-  const matchingReq =
-    requests?.find(
-      (r) =>
-        r.status === 'published' &&
-        (r.offers?.length ?? 0) > 0 &&
-        matchesSearch(searchQuery, r.reference, r.title, r.public_zone)
-    ) ??
-    requests?.find(
-      (r) =>
-        (r.offers?.length ?? 0) > 0 &&
-        matchesSearch(searchQuery, r.reference, r.title, r.public_zone)
-    ) ??
-    requests?.find((r) => r.status === 'published' && (r.offers?.length ?? 0) > 0) ??
-    requests?.find((r) => (r.offers?.length ?? 0) > 0) ??
-    requests?.[0];
+  const hasSearch = searchQuery.trim().length > 0;
+  const requestMatchesSearch = (r: NonNullable<typeof requests>[number]) =>
+    matchesSearch(searchQuery, r.reference, r.title, r.public_zone) ||
+    (r.offers ?? []).some((o) =>
+      matchesSearch(
+        searchQuery,
+        o.intervenant.pseudonym,
+        o.proposal_note,
+        o.amount_xof,
+        o.status,
+        searchKeywordsForStatus(o.status)
+      )
+    );
+  const matchingReq = hasSearch
+    ? (requests?.find(
+        (r) =>
+          r.status === 'published' && (r.offers?.length ?? 0) > 0 && requestMatchesSearch(r)
+      ) ??
+      requests?.find((r) => (r.offers?.length ?? 0) > 0 && requestMatchesSearch(r)))
+    : (requests?.find((r) => r.status === 'published' && (r.offers?.length ?? 0) > 0) ??
+      requests?.find((r) => (r.offers?.length ?? 0) > 0) ??
+      requests?.[0]);
   const activeRequestId = Number.isFinite(requestId) && requestId > 0 ? requestId : matchingReq?.id;
 
   const { data: request, isLoading } = useRequestDetail(activeRequestId);
@@ -50,6 +58,7 @@ export function OffersComparisonPage() {
       offer.proposal_note,
       offer.amount_xof,
       offer.status,
+      searchKeywordsForStatus(offer.status),
       request?.title,
       request?.public_zone,
       request?.reference
@@ -57,10 +66,18 @@ export function OffersComparisonPage() {
   );
 
   const handleAccept = async (offerId: number) => {
-    const result = await acceptMutation.mutateAsync(offerId);
-    showToast(t('payments.escrowedBadge'), 'success');
-    navigate(`/missions/${result.mission.id}`);
+    try {
+      const result = await acceptMutation.mutateAsync(offerId);
+      showToast(t('payments.escrowedBadge'), 'success');
+      navigate(`/missions/${result.mission.id}`);
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : t('common.retry'), 'error');
+    }
   };
+
+  if (user?.role === 'intervenant') {
+    return <Navigate to="/provider/offers" replace />;
+  }
 
   return (
     <AppShell>
@@ -104,6 +121,7 @@ export function OffersComparisonPage() {
               const p = offer.intervenant;
               const isAccepted = offer.status === 'accepted';
               const isClosedForOtherOffers = request.status !== 'published' && !isAccepted;
+
               return (
                 <Card
                   key={offer.id}
@@ -132,7 +150,9 @@ export function OffersComparisonPage() {
                       </div>
                       <Badge tone={p.verification_status === 'approved' ? 'success' : 'warning'}>
                         <CheckCircle2 className="h-3 w-3" />
-                        {t('extra.verifiedBadge')}
+                        {p.verification_status === 'approved'
+                          ? t('extra.verifiedBadge')
+                          : t('extra.pendingBadge')}
                       </Badge>
                     </div>
 

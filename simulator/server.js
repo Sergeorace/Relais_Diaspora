@@ -48,16 +48,21 @@ const server = http.createServer(async (req, res) => {
     req.on('end', async () => {
       try {
         const data = JSON.parse(body || '{}');
-        const scenario = data.scenario || 'success'; // success | fail | delay | replay
-        const paymentId = data.payment_id;
+        const scenario = data.scenario || 'success'; // success | fail | failure | delay | replay
+        const paymentId = data.payment_id || null;
+        const reference = data.reference || null;
         const amountXof = Number(data.amount_xof || 0);
-        const eventId = data.external_event_id || `evt_${crypto.randomUUID()}`;
+        const eventId = data.event_id || data.external_event_id || `evt_${crypto.randomUUID()}`;
+        const resolvedEvent = data.event || (scenario === 'fail' || scenario === 'failure' ? 'funds_failed' : 'funds_confirmed');
 
         const webhookPayload = {
-          external_event_id: eventId,
+          reference,
           payment_id: paymentId,
+          event: resolvedEvent,
+          event_id: eventId,
+          external_event_id: eventId,
           amount_xof: amountXof,
-          status: scenario === 'fail' ? 'FAILED' : 'SUCCEEDED',
+          status: resolvedEvent === 'funds_failed' ? 'FAILED' : 'SUCCEEDED',
           provider_reference: `PSP-${Date.now()}`,
         };
 

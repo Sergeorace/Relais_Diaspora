@@ -41,7 +41,9 @@ export function computeEscrowQuote(
 } {
   const subtotalXof = Math.max(0, Math.round(amountXof));
   const feeXof =
-    subtotalXof === 0 ? 0 : Math.max(500, Math.round(subtotalXof * (commissionPercent / 100)));
+    subtotalXof === 0 || commissionPercent <= 0
+      ? 0
+      : Math.max(500, Math.round(subtotalXof * (commissionPercent / 100)));
   return {
     subtotalXof,
     feeXof,
@@ -84,4 +86,95 @@ export function matchesSearch(query: string, ...fields: Array<unknown>): boolean
   if (terms.length === 0) return true;
   const haystack = fields.map(normalizeSearchText).join(' ');
   return terms.every((term) => haystack.includes(term));
+}
+
+const STATUS_SEARCH_SYNONYMS: Record<string, string> = {
+  published: 'publiee publie published ouverte open',
+  assigned: 'attribuee attribue assigned en attente',
+  in_progress: 'en cours progress active',
+  proof_submitted: 'preuve soumise recu proof submitted',
+  en_route: 'en route livraison transit',
+  delivered: 'livree livre delivered attente confirmation',
+  confirmed: 'confirmee confirme confirmed terminee termine completed',
+  completed: 'terminee termine completed validee',
+  cancelled: 'annulee annule cancelled',
+  pending: 'en attente pending',
+  accepted: 'acceptee accepte retenue accepted',
+  rejected: 'refusee refuse rejetee rejete rejected non retenue',
+  approved: 'approuve approuvee valide validee approved',
+  restricted: 'restreint restreinte suspendu suspendue restricted',
+  open: 'ouvert ouverte a traiter open',
+  resolved: 'resolu resolue cloture cloturee resolved',
+  warned: 'averti avertie warned',
+  dismissed: 'ignore ignoree archive dismissed',
+  initiated: 'initiee initie initiated',
+  awaiting_funds: 'en attente fonds awaiting funds',
+  escrowed: 'sequestre sequestree bloquee escrowed',
+  payout_sent: 'versement envoye payout sent',
+  awaiting_confirmation: 'attente confirmation awaiting confirmation',
+  closed: 'cloture cloturee closed',
+  funded: 'finance financee funded',
+};
+
+const TYPE_SEARCH_SYNONYMS: Record<string, string> = {
+  course: 'course courses achats marche',
+  service: 'service services demarche demarches',
+  maison: 'maison domicile garde surveillance',
+  construction: 'construction travaux chantier batiment',
+};
+
+const ROLE_SEARCH_SYNONYMS: Record<string, string> = {
+  client: 'client diaspora',
+  intervenant: 'intervenant prestataire provider',
+  responsable: 'responsable moderateur moderator',
+  admin: 'admin administrateur',
+};
+
+const METHOD_SEARCH_SYNONYMS: Record<string, string> = {
+  mobile_money: 'mobile money flooz tmoney mixx',
+  card: 'carte bancaire visa mastercard card',
+};
+
+/**
+ * Retourne les synonymes FR/EN d'un statut interne pour enrichir la recherche.
+ */
+export function searchKeywordsForStatus(status: string | undefined | null): string {
+  if (!status) return '';
+  return STATUS_SEARCH_SYNONYMS[status] ?? status;
+}
+
+/**
+ * Retourne les synonymes FR/EN d'un type de demande pour enrichir la recherche.
+ */
+export function searchKeywordsForType(type: string | undefined | null): string {
+  if (!type) return '';
+  return TYPE_SEARCH_SYNONYMS[type] ?? type;
+}
+
+/**
+ * Retourne les synonymes FR/EN d'un rôle utilisateur pour enrichir la recherche.
+ */
+export function searchKeywordsForRole(role: string | undefined | null): string {
+  if (!role) return '';
+  return ROLE_SEARCH_SYNONYMS[role] ?? role;
+}
+
+/**
+ * Retourne les synonymes FR/EN d'une méthode de paiement pour enrichir la recherche.
+ */
+export function searchKeywordsForMethod(method: string | undefined | null): string {
+  if (!method) return '';
+  return METHOD_SEARCH_SYNONYMS[method] ?? method;
+}
+
+const SAFE_MEDIA_URL_RE =
+  /^(?:data:(?:image\/(?:jpeg|jpg|png|webp)|text\/plain);base64,[A-Za-z0-9+/=]+|https:\/\/[^\s<>"']+|\/(?:icons|images)\/[A-Za-z0-9._/-]+)$/i;
+
+/**
+ * Filtre défensif contre les URLs actives (javascript:, data:text/html, SVG, etc.).
+ */
+export function sanitizeSafeUrl(url: string | null | undefined): string | null {
+  if (!url) return null;
+  const trimmed = url.trim();
+  return SAFE_MEDIA_URL_RE.test(trimmed) ? trimmed : null;
 }

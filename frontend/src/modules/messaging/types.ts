@@ -1,4 +1,4 @@
-import type { ChatMessageItem } from '../../types/domain';
+import type { ChatMessageItem, MessageBackupItem } from '../../types/domain';
 
 export interface CallTokenResponse {
   ws_url: string;
@@ -7,4 +7,4 @@ export interface CallTokenResponse {
   kind: 'audio' | 'video';
 }
 
-export type { ChatMessageItem };
+export type { ChatMessageItem, MessageBackupItem };

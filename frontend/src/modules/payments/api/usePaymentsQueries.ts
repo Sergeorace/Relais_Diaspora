@@ -28,6 +28,7 @@ export function useInitiatePaymentMutation() {
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ['payments'] });
       void queryClient.invalidateQueries({ queryKey: ['admin', 'ledger'] });
+      void queryClient.invalidateQueries({ queryKey: ['notifications'] });
     },
   });
 }
@@ -48,6 +49,7 @@ export function useConfirmReleaseMutation() {
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ['payments'] });
       void queryClient.invalidateQueries({ queryKey: ['admin', 'ledger'] });
+      void queryClient.invalidateQueries({ queryKey: ['notifications'] });
     },
   });
 }
@@ -65,6 +67,7 @@ export function useConfirmReceiptMutation() {
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ['payments'] });
       void queryClient.invalidateQueries({ queryKey: ['admin', 'ledger'] });
+      void queryClient.invalidateQueries({ queryKey: ['notifications'] });
     },
   });
 }

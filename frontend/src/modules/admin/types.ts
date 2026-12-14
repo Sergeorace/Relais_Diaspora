@@ -1,4 +1,9 @@
-import type { LedgerEntryItem, PlatformSettingsItem, PublicUser } from '../../types/domain';
+import type {
+  LedgerEntryItem,
+  MessageBackupItem,
+  PlatformSettingsItem,
+  PublicUser,
+} from '../../types/domain';
 
 export interface AdminOverviewData {
   kpis: {
@@ -10,4 +15,11 @@ export interface AdminOverviewData {
   detections_7d: number[];
 }
 
-export type { LedgerEntryItem, PlatformSettingsItem, PublicUser };
+export interface LedgerSummary {
+  collected_fees_xof: number;
+  escrowed_volume_xof: number;
+  released_volume_xof: number;
+  commission_percent: number;
+}
+
+export type { LedgerEntryItem, MessageBackupItem, PlatformSettingsItem, PublicUser };

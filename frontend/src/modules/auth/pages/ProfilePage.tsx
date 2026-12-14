@@ -1,15 +1,20 @@
 import React, { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { Download, LogOut, Settings, ShieldAlert, ShieldCheck, Star } from 'lucide-react';
+import { CheckCircle2, Download, LogOut, Settings, ShieldAlert, ShieldCheck, Star, UploadCloud } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { AppShell } from '../../../components/layout/AppShell';
 import { Card } from '../../../components/ui/Card';
 import { Badge } from '../../../components/ui/Badge';
 import { Button } from '../../../components/ui/Button';
 import { ConfirmDialog } from '../../../components/shared/ConfirmDialog';
+import { compressAndStripExif } from '../../../lib/imageCompression';
 import { useAppStore } from '../../../lib/store';
 import { downloadPersonalDataPdf } from '../../../lib/receiptExport';
-import { useLogoutMutation, usePrivacyActions } from '../api/useAuthQueries';
+import {
+  useKycUploadMutation,
+  useLogoutMutation,
+  usePrivacyActions,
+} from '../api/useAuthQueries';
 
 /**
  * Dedicated profile identity and data-privacy page (/profile).
@@ -22,10 +27,28 @@ export function ProfilePage() {
   const showToast = useAppStore((s) => s.showToast);
 
   const logoutMutation = useLogoutMutation();
+  const kycMutation = useKycUploadMutation();
   const { exportData, anonymizeAccount } = usePrivacyActions();
   const [confirmAnonymize, setConfirmAnonymize] = useState(false);
 
   const settingsPath = user?.role === 'admin' ? '/admin/settings' : '/settings';
+
+  const handleKycUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const input = e.target;
+    const file = input.files?.[0];
+    input.value = '';
+    if (!file) return;
+    try {
+      const compressed = await compressAndStripExif(file);
+      await kycMutation.mutateAsync({
+        documentPreview: compressed.previewUrl,
+        fileName: compressed.file.name,
+      });
+      showToast(t('auth.kycSubmittedSuccess'), 'success');
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : t('common.retry'), 'error');
+    }
+  };
 
   const handleExport = async () => {
     try {
@@ -50,8 +73,11 @@ export function ProfilePage() {
   };
 
   const handleLogout = async () => {
-    await logoutMutation.mutateAsync();
-    navigate('/login');
+    try {
+      await logoutMutation.mutateAsync();
+    } finally {
+      navigate('/login');
+    }
   };
 
   return (
@@ -87,7 +113,7 @@ export function ProfilePage() {
                 {(user?.pseudonym ?? 'A')[0]}
               </span>
               <div>
-                <p className="text-lg font-bold">{user?.pseudonym ?? 'Akouvi D.'}</p>
+                <p className="text-lg font-bold">{user?.pseudonym ?? '—'}</p>
                 <p className="text-xs text-neutral-600 dark:text-neutral-400">
                   <span className="capitalize">{user?.role ?? 'client'}</span> ·{' '}
                   <span className="inline-flex items-center gap-1 font-semibold">
@@ -103,22 +129,74 @@ export function ProfilePage() {
               tone={
                 user?.verification_status === 'approved'
                   ? 'success'
-                  : user?.verification_status === 'rejected'
+                  : user?.verification_status === 'rejected' ||
+                      user?.verification_status === 'restricted'
                     ? 'danger'
                     : 'warning'
               }
             >
               {user?.verification_status === 'approved'
                 ? t('extra.verifiedBadge')
-                : user?.verification_status === 'rejected'
-                  ? t('auth.anonymizedBadge')
-                  : t('extra.pendingBadge')}
+                : user?.verification_status === 'restricted'
+                  ? t('extra.restrictedBadge')
+                  : user?.verification_status === 'rejected'
+                    ? user.pseudonym.startsWith('Anonyme')
+                      ? t('auth.anonymizedBadge')
+                      : t('admin.statusRejected')
+                    : t('extra.pendingBadge')}
             </Badge>
           </div>
           <p className="border-t border-black/10 pt-3 text-xs text-neutral-600 dark:border-white/10 dark:text-neutral-400">
             {t('auth.publicIdentityHint')}
           </p>
         </Card>
+
+        {user?.role === 'intervenant' && (
+          <Card className="space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 className="font-bold">{t('auth.kycSectionTitle')}</h2>
+              <Badge tone={user.id_document_uploaded ? 'success' : 'warning'}>
+                {user.id_document_uploaded ? t('admin.docUploaded') : t('admin.docMissing')}
+              </Badge>
+            </div>
+
+            <p className="text-xs leading-relaxed text-neutral-600 dark:text-neutral-300">
+              {user.is_restricted || user.verification_status === 'restricted'
+                ? t('auth.kycStatusRestricted')
+                : user.verification_status === 'approved'
+                  ? t('auth.kycStatusApproved')
+                  : user.verification_status === 'rejected'
+                    ? t('auth.kycStatusRejected')
+                    : user.id_document_uploaded
+                      ? t('auth.kycStatusPendingUploaded')
+                      : t('auth.kycStatusPendingMissing')}
+            </p>
+
+            {user.verification_status !== 'approved' && !user.is_restricted && (
+              <div className="flex flex-wrap items-center gap-3">
+                <label className="inline-flex cursor-pointer items-center gap-2 rounded-xl border border-black/20 px-3.5 py-2 text-xs font-semibold hover:border-[#f94e06] dark:border-white/20">
+                  <UploadCloud className="h-4 w-4 text-[#f94e06]" />
+                  <span>
+                    {user.id_document_uploaded ? t('auth.kycResubmit') : t('auth.kycUpload')}
+                  </span>
+                  <input
+                    type="file"
+                    accept="image/jpeg,image/png,image/webp"
+                    disabled={kycMutation.isPending}
+                    className="sr-only"
+                    onChange={(e) => void handleKycUpload(e)}
+                  />
+                </label>
+                {user.id_document_uploaded && (
+                  <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-emerald-700 dark:text-emerald-300">
+                    <CheckCircle2 className="h-4 w-4" />
+                    {t('admin.docUploaded')}
+                  </span>
+                )}
+              </div>
+            )}
+          </Card>
+        )}
 
         {/* Dedicated bottom card for privacy & personal data (separate from everyday preferences) */}
         <Card className="space-y-4 border border-black/12 dark:border-white/12">
@@ -185,7 +263,9 @@ export function ProfilePage() {
         confirmLabel={t('auth.privacyAnonymize')}
         danger
         loading={anonymizeAccount.isPending}
-        onCancel={() => setConfirmAnonymize(false)}
+        onCancel={() => {
+          if (!anonymizeAccount.isPending) setConfirmAnonymize(false);
+        }}
         onConfirm={() => void handleAnonymize()}
       />
     </AppShell>

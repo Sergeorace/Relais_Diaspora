@@ -4,6 +4,7 @@ import type {
   ContactAlertItem,
   DisputeItem,
   LedgerEntryItem,
+  MessageBackupItem,
   MilestoneItem,
   MissionItem,
   OfferItem,
@@ -27,6 +28,7 @@ export interface MockDbState {
   requests: ServiceRequestItem[];
   missions: MissionItem[];
   messagesByMission: Record<number, ChatMessageItem[]>;
+  messageBackups: MessageBackupItem[];
   payments: PaymentItem[];
   ledger: LedgerEntryItem[];
   contactAlerts: ContactAlertItem[];
@@ -706,6 +708,7 @@ function createInitialDb(): MockDbState {
       },
     ],
     pushSubscribed: false,
+    messageBackups: [],
     nextId: 2000,
   };
 }

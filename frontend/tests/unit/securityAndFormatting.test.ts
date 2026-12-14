@@ -1,6 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import { inspectMessageLocally, sanitizePublicUser } from '../../src/lib/contactFilter';
-import { computeEscrowQuote, formatCurrency, matchesSearch } from '../../src/lib/format';
+import {
+  computeEscrowQuote,
+  formatCurrency,
+  matchesSearch,
+  sanitizeSafeUrl,
+  searchKeywordsForMethod,
+  searchKeywordsForRole,
+  searchKeywordsForStatus,
+  searchKeywordsForType,
+} from '../../src/lib/format';
 
 describe('Security & Formatting helpers', () => {
   it('strips leaked PII fields from public user objects', () => {
@@ -47,6 +56,10 @@ describe('Security & Formatting helpers', () => {
     expect(quote.feeXof).toBe(1925);
     expect(quote.totalXof).toBe(40425);
 
+    const zeroFeeQuote = computeEscrowQuote(38500, 0);
+    expect(zeroFeeQuote.feeXof).toBe(0);
+    expect(zeroFeeQuote.totalXof).toBe(38500);
+
     expect(formatCurrency(38500, 'XOF')).toContain('38');
     expect(formatCurrency(65596, 'EUR')).toContain('€');
   });
@@ -56,5 +69,26 @@ describe('Security & Formatting helpers', () => {
     expect(matchesSearch('marche 1042', '#1042', 'Course · Marché', 'Lomé')).toBe(true);
     expect(matchesSearch('amele goli', 'Amélé Rolande GOLI', 'Direction')).toBe(true);
     expect(matchesSearch('inexistant', '#1042', 'Course · Marché')).toBe(false);
+  });
+
+  it('expands FR/EN search synonyms for statuses, types, roles and payment methods', () => {
+    expect(matchesSearch('en cours', 'in_progress', searchKeywordsForStatus('in_progress'))).toBe(true);
+    expect(matchesSearch('séquestré', 'escrowed', searchKeywordsForStatus('escrowed'))).toBe(true);
+    expect(matchesSearch('travaux', 'construction', searchKeywordsForType('construction'))).toBe(true);
+    expect(matchesSearch('prestataire', 'intervenant', searchKeywordsForRole('intervenant'))).toBe(true);
+    expect(matchesSearch('tmoney', 'mobile_money', searchKeywordsForMethod('mobile_money'))).toBe(true);
+  });
+
+  it('blocks unsafe javascript/html/svg URLs and allows safe media URLs', () => {
+    expect(sanitizeSafeUrl('javascript:alert(1)')).toBeNull();
+    expect(sanitizeSafeUrl('data:text/html;base64,PHNjcmlwdD4=')).toBeNull();
+    expect(sanitizeSafeUrl('data:image/svg+xml;base64,PHN2Zz4=')).toBeNull();
+    expect(sanitizeSafeUrl('http://insecure.example/img.png')).toBeNull();
+
+    expect(sanitizeSafeUrl('data:image/png;base64,AAAA')).toBe('data:image/png;base64,AAAA');
+    expect(sanitizeSafeUrl('/icons/icon-192.svg')).toBe('/icons/icon-192.svg');
+    expect(sanitizeSafeUrl('https://cdn.example.test/proof.jpg')).toBe(
+      'https://cdn.example.test/proof.jpg'
+    );
   });
 });

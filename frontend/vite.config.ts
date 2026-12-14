@@ -52,6 +52,7 @@ export default defineConfig(({ mode }) => {
         },
         workbox: {
           globPatterns: ['**/*.{js,css,html,svg,png,jpg,woff2}'],
+          globIgnores: ['**/mockServiceWorker.js'],
           navigateFallback: '/index.html',
           navigateFallbackDenylist: [/^\/api\//, /^\/docs/],
           runtimeCaching: [

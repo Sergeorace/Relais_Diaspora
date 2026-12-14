@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Casts\SafeEncrypted;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
@@ -25,13 +26,18 @@ class Alert extends Model
         'details',
         'resolved_by',
         'resolved_at',
+        'category',
+        'excerpt',
+        'score',
     ];
 
     protected function casts(): array
     {
         return [
             'details' => 'array',
+            'excerpt' => SafeEncrypted::class,
             'resolved_at' => 'datetime',
+            'score' => 'integer',
         ];
     }
 

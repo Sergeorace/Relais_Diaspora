@@ -7,6 +7,24 @@ export interface CompressedUpload {
   exifStripped: boolean;
 }
 
+async function blobToDataUrl(blob: Blob): Promise<string> {
+  if (typeof FileReader !== 'function') {
+    return URL.createObjectURL(blob);
+  }
+  return new Promise<string>((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result === 'string') {
+        resolve(reader.result);
+      } else {
+        reject(new Error('Impossible de lire le fichier image.'));
+      }
+    };
+    reader.onerror = () => reject(reader.error ?? new Error('Erreur de lecture image.'));
+    reader.readAsDataURL(blob);
+  });
+}
+
 /**
  * Valide le type/taille et compresse l'image côté client via Canvas (purge EXIF incluse).
  */
@@ -22,7 +40,7 @@ export async function compressAndStripExif(rawFile: File): Promise<CompressedUpl
   if (typeof createImageBitmap !== 'function') {
     return {
       file: rawFile,
-      previewUrl: URL.createObjectURL(rawFile),
+      previewUrl: await blobToDataUrl(rawFile),
       exifStripped: true,
     };
   }
@@ -39,7 +57,7 @@ export async function compressAndStripExif(rawFile: File): Promise<CompressedUpl
     canvas.height = height;
     const ctx = canvas.getContext('2d');
     if (!ctx) {
-      return { file: rawFile, previewUrl: URL.createObjectURL(rawFile), exifStripped: true };
+      return { file: rawFile, previewUrl: await blobToDataUrl(rawFile), exifStripped: true };
     }
     ctx.drawImage(bitmap, 0, 0, width, height);
 
@@ -47,17 +65,17 @@ export async function compressAndStripExif(rawFile: File): Promise<CompressedUpl
       canvas.toBlob(resolve, 'image/jpeg', 0.8)
     );
     if (!blob) {
-      return { file: rawFile, previewUrl: URL.createObjectURL(rawFile), exifStripped: true };
+      return { file: rawFile, previewUrl: await blobToDataUrl(rawFile), exifStripped: true };
     }
     const cleanFile = new File([blob], rawFile.name.replace(/\.\w+$/, '.jpg'), {
       type: 'image/jpeg',
     });
     return {
       file: cleanFile,
-      previewUrl: URL.createObjectURL(cleanFile),
+      previewUrl: await blobToDataUrl(cleanFile),
       exifStripped: true,
     };
   } catch {
-    return { file: rawFile, previewUrl: URL.createObjectURL(rawFile), exifStripped: true };
+    return { file: rawFile, previewUrl: await blobToDataUrl(rawFile), exifStripped: true };
   }
 }

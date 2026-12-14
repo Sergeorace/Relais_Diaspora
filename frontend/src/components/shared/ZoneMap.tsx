@@ -10,6 +10,23 @@ export interface ZoneMapProps {
   onSelectPin?: (id: number) => void;
 }
 
+/** Deterministic, privacy-preserving SVG position for a zone label inside the 420x140 map. */
+function computePinPosition(label: string, index: number, total: number): { cx: number; cy: number } {
+  let hash = 0;
+  for (let i = 0; i < label.length; i += 1) {
+    hash = (hash * 31 + label.charCodeAt(i)) >>> 0;
+  }
+
+  const paddingX = 64;
+  const usableWidth = 420 - paddingX * 2;
+  const baseX = total <= 1 ? 210 : paddingX + (index * usableWidth) / (total - 1);
+  const jitterX = ((hash % 21) - 10);
+  const cx = Math.max(44, Math.min(376, Math.round(baseX + (total > 1 ? jitterX : 0))));
+  const cy = 38 + (hash % 54) + ((index % 2) === 0 ? 0 : 8);
+
+  return { cx, cy: Math.min(104, cy) };
+}
+
 export function ZoneMap({ mode, zoneLabel, secondaryLabel, pins = [], onSelectPin }: ZoneMapProps) {
   const { t } = useTranslation();
 
@@ -84,13 +101,66 @@ export function ZoneMap({ mode, zoneLabel, secondaryLabel, pins = [], onSelectPi
           </g>
         )}
 
-        {mode === 'missions' && (
-          <g>
-            <circle cx="95" cy="72" r="8" fill="#f94e06" />
-            <circle cx="220" cy="48" r="8" fill="#f94e06" />
-            <circle cx="325" cy="86" r="8" fill="#0b0b0b" className="dark:fill-white" />
-          </g>
-        )}
+        {mode === 'missions' &&
+          (pins.length === 0 ? (
+            <text
+              x="210"
+              y="74"
+              textAnchor="middle"
+              fontSize="11"
+              fill="currentColor"
+              className="fill-neutral-500 dark:fill-neutral-400"
+              fontWeight="600"
+            >
+              {t('common.noResults')}
+            </text>
+          ) : (
+            <g>
+              {pins.map((pin, index) => {
+                const { cx, cy } = computePinPosition(pin.label, index, pins.length);
+                const shortLabel = pin.label.split(',')[0].trim().slice(0, 18);
+                return (
+                  <g
+                    key={pin.id}
+                    role={onSelectPin ? 'button' : undefined}
+                    tabIndex={onSelectPin ? 0 : undefined}
+                    aria-label={`${pin.label} — ${pin.amountLabel}`}
+                    className={onSelectPin ? 'cursor-pointer focus:outline-none' : undefined}
+                    onClick={() => onSelectPin?.(pin.id)}
+                    onKeyDown={(e) => {
+                      if (onSelectPin && (e.key === 'Enter' || e.key === ' ')) {
+                        e.preventDefault();
+                        onSelectPin(pin.id);
+                      }
+                    }}
+                  >
+                    <title>{`${pin.label} · ${pin.amountLabel}`}</title>
+                    <circle
+                      cx={cx}
+                      cy={cy}
+                      r="18"
+                      fill="#f94e06"
+                      fillOpacity="0.16"
+                      stroke="#f94e06"
+                      strokeDasharray="3 3"
+                      strokeWidth="1.2"
+                    />
+                    <circle cx={cx} cy={cy} r="7" fill="#f94e06" />
+                    <text
+                      x={cx}
+                      y={cy + 28}
+                      textAnchor="middle"
+                      fontSize="9.5"
+                      fill="currentColor"
+                      fontWeight="600"
+                    >
+                      {shortLabel}
+                    </text>
+                  </g>
+                );
+              })}
+            </g>
+          ))}
       </svg>
 
       {mode === 'missions' && pins.length > 0 && (

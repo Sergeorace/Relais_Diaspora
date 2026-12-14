@@ -46,23 +46,34 @@ class PaymentWebhookController extends Controller
         );
 
         $validated = $request->validate([
-            'reference' => ['required', 'string', 'max:100'],
-            'event' => ['required', 'string', 'in:'.implode(',', [
+            'reference' => ['required_without:payment_id', 'nullable', 'string', 'max:100'],
+            'payment_id' => ['required_without:reference', 'nullable', 'integer'],
+            'event' => ['required_without:status', 'nullable', 'string', 'in:'.implode(',', [
                 PaymentWebhookService::EVENT_FUNDS_CONFIRMED,
                 PaymentWebhookService::EVENT_FUNDS_FAILED,
                 PaymentWebhookService::EVENT_TRANSFER_SENT,
             ])],
+            'status' => ['required_without:event', 'nullable', 'string', 'in:SUCCEEDED,FAILED'],
             'event_id' => ['nullable', 'string', 'max:100'],
+            'external_event_id' => ['nullable', 'string', 'max:100'],
         ]);
 
-        $payment = Payment::where('reference', $validated['reference'])->first();
+        $payment = !empty($validated['reference'])
+            ? Payment::where('reference', $validated['reference'])->first()
+            : Payment::find($validated['payment_id']);
 
         abort_if($payment === null, 404, 'Paiement inconnu.');
 
+        $event = $validated['event']
+            ?? (($validated['status'] ?? '') === 'FAILED'
+                ? PaymentWebhookService::EVENT_FUNDS_FAILED
+                : PaymentWebhookService::EVENT_FUNDS_CONFIRMED);
+        $eventId = $validated['event_id'] ?? $validated['external_event_id'] ?? null;
+
         $result = $webhookService->dispatch(
             $payment,
-            $validated['event'],
-            $validated['event_id'] ?? null
+            $event,
+            $eventId
         );
 
         return response()->json([

@@ -10,13 +10,7 @@ import { Input } from '../../../components/ui/Input';
 import { Button } from '../../../components/ui/Button';
 import { loginSchema, type LoginFormValues } from '../schemas/authSchemas';
 import { useLoginMutation, useVerifyOtpMutation } from '../api/useAuthQueries';
-import type { UserRole } from '../../../types/domain';
-
-function targetRouteForRole(role: UserRole): string {
-  if (role === 'admin') return '/admin';
-  if (role === 'responsable') return '/moderation';
-  return '/dashboard';
-}
+import { getHomeRouteForRole } from '../../../services/auth';
 
 export function LoginPage() {
   const { t } = useTranslation();
@@ -57,7 +51,7 @@ export function LoginPage() {
     setFormError(null);
     try {
       const user = await loginMutation.mutateAsync(values);
-      navigate(targetRouteForRole(user.role));
+      navigate(getHomeRouteForRole(user.role));
     } catch (err) {
       setFormError(err instanceof Error ? err.message : t('common.retry'));
     }
@@ -68,7 +62,7 @@ export function LoginPage() {
     setFormError(null);
     try {
       const user = await otpMutation.mutateAsync({ code: otpCode, email: otpEmail.trim() });
-      navigate(targetRouteForRole(user.role));
+      navigate(getHomeRouteForRole(user.role));
     } catch (err) {
       setFormError(err instanceof Error ? err.message : t('common.retry'));
     }

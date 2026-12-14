@@ -5,6 +5,8 @@ import type { UserRole, VerificationStatus } from '../../../types/domain';
 import type {
   AdminOverviewData,
   LedgerEntryItem,
+  LedgerSummary,
+  MessageBackupItem,
   PlatformSettingsItem,
   PublicUser,
 } from '../types';
@@ -45,15 +47,48 @@ export function useUpdateUserMutation() {
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ['admin', 'users'] });
       void queryClient.invalidateQueries({ queryKey: ['admin', 'overview'] });
+      void queryClient.invalidateQueries({ queryKey: ['notifications'] });
     },
   });
 }
 
+interface LedgerResponse {
+  data: LedgerEntryItem[];
+  summary?: LedgerSummary;
+}
+
+const DEFAULT_LEDGER_SUMMARY: LedgerSummary = {
+  collected_fees_xof: 0,
+  escrowed_volume_xof: 0,
+  released_volume_xof: 0,
+  commission_percent: 5,
+};
+
+function fetchAdminLedger(): Promise<LedgerResponse> {
+  return apiRequest<LedgerResponse>('/admin/ledger');
+}
+
 export function useLedgerEntries() {
-  return useQuery<LedgerEntryItem[]>({
+  return useQuery<LedgerResponse, Error, LedgerEntryItem[]>({
     queryKey: ['admin', 'ledger'],
+    queryFn: fetchAdminLedger,
+    select: (res) => res.data,
+  });
+}
+
+export function useLedgerSummary() {
+  return useQuery<LedgerResponse, Error, LedgerSummary>({
+    queryKey: ['admin', 'ledger'],
+    queryFn: fetchAdminLedger,
+    select: (res) => res.summary ?? DEFAULT_LEDGER_SUMMARY,
+  });
+}
+
+export function useAdminMessageBackups() {
+  return useQuery<MessageBackupItem[]>({
+    queryKey: ['admin', 'message-backups'],
     queryFn: async () => {
-      const res = await apiRequest<{ data: LedgerEntryItem[] }>('/admin/ledger');
+      const res = await apiRequest<{ data: MessageBackupItem[] }>('/admin/message-backups');
       return res.data;
     },
   });

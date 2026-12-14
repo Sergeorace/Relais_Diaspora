@@ -1,3 +1,5 @@
+import type { UserRole } from '../types/domain';
+
 /**
  * Gestion sécurisée du jeton d'accès EXCLUSIVEMENT EN MÉMOIRE (jamais dans localStorage).
  */
@@ -13,4 +15,10 @@ export function setAccessToken(token: string | null): void {
 
 export function clearAccessToken(): void {
   inMemoryAccessToken = null;
+}
+
+export function getHomeRouteForRole(role: UserRole | undefined | null): string {
+  if (role === 'admin') return '/admin';
+  if (role === 'responsable') return '/moderation';
+  return '/dashboard';
 }

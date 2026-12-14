@@ -17,11 +17,14 @@ import { Card } from '../../components/ui/Card';
 import { Button } from '../../components/ui/Button';
 import { Input } from '../../components/ui/Input';
 import { ZoneMap } from '../../components/shared/ZoneMap';
+import { useAppStore } from '../../lib/store';
+import { getHomeRouteForRole } from '../../services/auth';
 import { useLoginMutation } from '../../modules/auth';
 
 export function LandingPage() {
   const { t } = useTranslation();
   const navigate = useNavigate();
+  const currentUser = useAppStore((s) => s.currentUser);
   const loginMutation = useLoginMutation();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -52,13 +55,7 @@ export function LandingPage() {
     setFormError(null);
     try {
       const user = await loginMutation.mutateAsync({ email, password });
-      navigate(
-        user.role === 'admin'
-          ? '/admin'
-          : user.role === 'responsable'
-            ? '/moderation'
-            : '/dashboard'
-      );
+      navigate(getHomeRouteForRole(user.role));
     } catch (err) {
       setFormError(err instanceof Error ? err.message : t('common.retry'));
     }
@@ -79,9 +76,21 @@ export function LandingPage() {
               {t('landing.heroSub')}
             </p>
             <div className="flex flex-wrap gap-3 pt-1">
-              <Link to="/requests/new">
+              <Link
+                to={
+                  currentUser?.role === 'intervenant'
+                    ? '/provider/missions'
+                    : currentUser && currentUser.role !== 'client' && currentUser.role !== 'admin'
+                      ? getHomeRouteForRole(currentUser.role)
+                      : '/requests/new'
+                }
+              >
                 <Button size="lg">
-                  {t('landing.publishCta')}
+                  {currentUser?.role === 'intervenant'
+                    ? t('offers.availableTitle')
+                    : currentUser && currentUser.role !== 'client' && currentUser.role !== 'admin'
+                      ? t('extra.openMySpace')
+                      : t('landing.publishCta')}
                   <ArrowRight className="h-4 w-4" />
                 </Button>
               </Link>

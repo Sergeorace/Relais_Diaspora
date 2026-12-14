@@ -32,6 +32,7 @@ export function useAlertActionMutation() {
       void queryClient.invalidateQueries({ queryKey: ['moderation', 'alerts'] });
       void queryClient.invalidateQueries({ queryKey: ['admin', 'users'] });
       void queryClient.invalidateQueries({ queryKey: ['admin', 'overview'] });
+      void queryClient.invalidateQueries({ queryKey: ['notifications'] });
     },
   });
 }
@@ -64,6 +65,7 @@ export function useOpenDisputeMutation() {
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ['moderation', 'disputes'] });
       void queryClient.invalidateQueries({ queryKey: ['payments'] });
+      void queryClient.invalidateQueries({ queryKey: ['notifications'] });
     },
   });
 }
@@ -152,6 +154,7 @@ export function useResolveDisputeMutation() {
       void queryClient.invalidateQueries({ queryKey: ['payments'] });
       void queryClient.invalidateQueries({ queryKey: ['admin', 'ledger'] });
       void queryClient.invalidateQueries({ queryKey: ['admin', 'overview'] });
+      void queryClient.invalidateQueries({ queryKey: ['notifications'] });
     },
   });
 }

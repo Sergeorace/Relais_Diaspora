@@ -56,11 +56,15 @@ export function NotificationsPage() {
   };
 
   const handleTriggerTest = async () => {
-    if (!pushEnabled) {
-      await subscribe();
+    try {
+      if (!pushEnabled) {
+        await subscribe();
+      }
+      await testNotif.mutateAsync();
+      showToast(t('extra.testNotifSent'), 'success');
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : t('common.retry'), 'error');
     }
-    await testNotif.mutateAsync();
-    showToast(t('extra.testNotifSent'), 'success');
   };
 
   return (

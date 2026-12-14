@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { apiRequest } from '../../../services/api';
 import { clearAccessToken, getAccessToken, setAccessToken } from '../../../services/auth';
 import { sanitizePublicUser } from '../../../lib/contactFilter';
+import { clearOfflineUserCaches } from '../../../lib/offlineStore';
 import { useAppStore } from '../../../lib/store';
 import type { PublicUser } from '../../../types/domain';
 import type { AuthResponse, LoginPayload, RegisterPayload } from '../types';
@@ -50,6 +51,7 @@ export function useLoginMutation() {
     },
     onSuccess: (clean) => {
       queryClient.setQueryData(['auth', 'me'], clean);
+      void queryClient.invalidateQueries({ queryKey: ['notifications'] });
     },
   });
 }
@@ -73,6 +75,7 @@ export function useRegisterMutation() {
     },
     onSuccess: (clean) => {
       queryClient.setQueryData(['auth', 'me'], clean);
+      void queryClient.invalidateQueries({ queryKey: ['notifications'] });
     },
   });
 }
@@ -100,6 +103,7 @@ export function useVerifyOtpMutation() {
     },
     onSuccess: (clean) => {
       queryClient.setQueryData(['auth', 'me'], clean);
+      void queryClient.invalidateQueries({ queryKey: ['notifications'] });
     },
   });
 }
@@ -120,6 +124,7 @@ export function useKycUploadMutation() {
     },
     onSuccess: (clean) => {
       queryClient.setQueryData(['auth', 'me'], clean);
+      void queryClient.invalidateQueries({ queryKey: ['notifications'] });
     },
   });
 }
@@ -136,6 +141,7 @@ export function useLogoutMutation() {
       clearAccessToken();
       setCurrentUser(null);
       queryClient.clear();
+      void clearOfflineUserCaches();
     },
   });
 }
@@ -154,6 +160,7 @@ export function usePrivacyActions() {
       clearAccessToken();
       setCurrentUser(null);
       queryClient.clear();
+      void clearOfflineUserCaches();
     },
   });
 

@@ -16,6 +16,11 @@
     --rd-accent: #ff5d1a;
   }
 
+  html,
+  body {
+    overflow-x: clip;
+  }
+
   body {
     font-family:
       system-ui,

@@ -1,0 +1,17 @@
+.git
+.github
+node_modules
+frontend/node_modules
+frontend/dist
+frontend/test-results
+frontend/playwright-report
+frontend/tests
+frontend/docs
+frontend/*.tsbuildinfo
+backend
+nlp-service
+simulator
+docs
+.env
+.env.*
+!.env.example

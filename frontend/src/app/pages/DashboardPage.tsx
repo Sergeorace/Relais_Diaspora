@@ -7,11 +7,59 @@ import { Card } from '../../components/ui/Card';
 import { Badge } from '../../components/ui/Badge';
 import { Button } from '../../components/ui/Button';
 import { ZoneMap } from '../../components/shared/ZoneMap';
-import { formatCurrency, matchesSearch } from '../../lib/format';
+import {
+  ProviderVerificationBanner,
+  isProviderApproved,
+} from '../../components/shared/ProviderVerificationBanner';
+import {
+  formatCurrency,
+  matchesSearch,
+  searchKeywordsForStatus,
+  searchKeywordsForType,
+} from '../../lib/format';
 import { useAppStore } from '../../lib/store';
 import { useRequests } from '../../modules/requests';
+import { useOffersList } from '../../modules/offers';
 import { useMissions } from '../../modules/missions';
 import { usePayments } from '../../modules/payments';
+import type { MissionItem, PaymentItem } from '../../types/domain';
+
+const ESCROW_ACTIVE_STATES = new Set<PaymentItem['state']>(['escrowed', 'disputed']);
+
+function computeRemainingEscrowXof(payments: PaymentItem[], missions: MissionItem[]): number {
+  const missionById = new Map(missions.map((m) => [m.id, m]));
+  return payments.reduce((acc, p) => {
+    const mission = missionById.get(p.mission_id);
+    const milestones = mission?.milestones ?? [];
+    const hasMilestones = milestones.length > 0;
+    const holdsEscrow =
+      ESCROW_ACTIVE_STATES.has(p.state) || (p.state === 'payout_sent' && hasMilestones);
+    if (!holdsEscrow) return acc;
+
+    const paidMilestonesXof = milestones
+      .filter((ms) => ms.status === 'paid')
+      .reduce((sum, ms) => sum + ms.amount_xof, 0);
+    return acc + Math.max(0, p.amount_xof - paidMilestonesXof);
+  }, 0);
+}
+
+function getMiniStepReachedIndex(mission: MissionItem): number {
+  switch (mission.status) {
+    case 'confirmed':
+    case 'delivered':
+      return 3;
+    case 'en_route':
+      return 2;
+    case 'proof_submitted':
+      return 1;
+    case 'published':
+    case 'assigned':
+    case 'in_progress':
+      return 0;
+    case 'cancelled':
+      return -1;
+  }
+}
 
 export function DashboardPage() {
   const { t } = useTranslation();
@@ -19,39 +67,67 @@ export function DashboardPage() {
   const currency = useAppStore((s) => s.currency);
   const searchQuery = useAppStore((s) => s.searchQuery);
 
+  const isProvider = user?.role === 'intervenant';
+  const canProviderBid = isProviderApproved(user);
   const { data: requests = [] } = useRequests('all');
+  const { data: myOffers = [] } = useOffersList(isProvider);
   const { data: missions = [] } = useMissions();
   const { data: payments = [] } = usePayments();
 
-  const firstName = (user?.pseudonym ?? 'Akouvi D.').split(' ')[0];
-  const escrowedTotal = payments
-    .filter((p) => p.state === 'escrowed' || p.state === 'payout_sent')
-    .reduce((acc, p) => acc + p.amount_xof, 0);
-  const pendingOffersCount = requests.reduce((acc, r) => acc + r.offers_count, 0);
+  const firstName = (user?.pseudonym ?? '—').split(' ')[0];
+  const activeRequestsCount = isProvider
+    ? requests.filter((r) => r.status === 'published').length
+    : requests.filter((r) => r.status === 'published' || r.status === 'assigned').length;
+  const escrowedTotal = computeRemainingEscrowXof(payments, missions);
+  const pendingOffersCount = isProvider
+    ? myOffers.filter((o) => o.status === 'pending').length
+    : requests
+        .filter((r) => r.status === 'published')
+        .reduce((acc, r) => {
+          if (Array.isArray(r.offers)) {
+            return acc + r.offers.filter((o) => o.status === 'pending').length;
+          }
+          return acc + r.offers_count;
+        }, 0);
   const closedCount = missions.filter((m) => m.status === 'confirmed').length;
+  const hasSearch = searchQuery.trim().length > 0;
   const filteredMissions = missions.filter((m) =>
     matchesSearch(
       searchQuery,
       m.reference,
       m.request.title,
       m.request.type,
+      searchKeywordsForType(m.request.type),
       m.request.public_zone,
       m.current_zone,
       m.intervenant.pseudonym,
       m.client.pseudonym,
-      m.status
+      m.status,
+      searchKeywordsForStatus(m.status)
     )
   );
-  const filteredPublishedRequests = requests
-    .filter(
-      (r) =>
-        r.status === 'published' &&
-        r.offers_count > 0 &&
-        matchesSearch(searchQuery, r.reference, r.title, r.type, r.public_zone)
-    )
-    .slice(0, 1);
+  const matchingPublishedRequests = requests.filter(
+    (r) =>
+      r.status === 'published' &&
+      (isProvider || hasSearch || r.offers_count > 0) &&
+      matchesSearch(
+        searchQuery,
+        r.reference,
+        r.title,
+        r.description,
+        r.type,
+        searchKeywordsForType(r.type),
+        r.public_zone,
+        r.status,
+        searchKeywordsForStatus(r.status)
+      )
+  );
+  const filteredPublishedRequests = hasSearch
+    ? matchingPublishedRequests
+    : matchingPublishedRequests.slice(0, 1);
   const activeMission =
-    filteredMissions.find((m) => m.status !== 'confirmed') ?? filteredMissions[0];
+    filteredMissions.find((m) => m.status !== 'confirmed' && m.status !== 'cancelled') ??
+    filteredMissions[0];
 
   const miniSteps = [
     { key: 'assigned', label: `${t('extra.statusPublished')} · ${t('extra.statusAssigned')}` },
@@ -111,12 +187,14 @@ export function DashboardPage() {
         </div>
 
         {/* 4 KPI Cards matching PDF Page 22 */}
+        <ProviderVerificationBanner user={user} />
+
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
           <Card>
             <p className="text-xs font-semibold text-neutral-600 dark:text-neutral-300">
-              {t('extra.activeRequestsCount')}
+              {isProvider ? t('offers.availableTitle') : t('extra.activeRequestsCount')}
             </p>
-            <p className="mt-1.5 text-3xl font-black">{requests.length}</p>
+            <p className="mt-1.5 text-3xl font-black">{activeRequestsCount}</p>
           </Card>
           <Card>
             <p className="text-xs font-semibold text-neutral-600 dark:text-neutral-300">
@@ -128,7 +206,7 @@ export function DashboardPage() {
           </Card>
           <Card>
             <p className="text-xs font-semibold text-neutral-600 dark:text-neutral-300">
-              {t('extra.offersToReview')}
+              {isProvider ? t('extra.pendingOffersSubmitted') : t('extra.offersToReview')}
             </p>
             <p className="mt-1.5 text-3xl font-black">{pendingOffersCount}</p>
           </Card>
@@ -145,8 +223,11 @@ export function DashboardPage() {
           <Card className="overflow-x-auto lg:col-span-8">
             <div className="mb-4 flex items-center justify-between">
               <h2 className="text-lg font-extrabold">{t('nav.missions')}</h2>
-              <Link to="/requests" className="text-xs font-bold text-[#f94e06] hover:underline">
-                {t('nav.myRequests')}
+              <Link
+                to={isProvider ? '/provider/missions' : '/requests'}
+                className="text-xs font-bold text-[#f94e06] hover:underline"
+              >
+                {isProvider ? t('offers.availableTitle') : t('nav.myRequests')}
               </Link>
             </div>
 
@@ -155,7 +236,9 @@ export function DashboardPage() {
                 <tr>
                   <th className="pb-2.5 font-semibold">{t('extra.colType')}</th>
                   <th className="pb-2.5 font-semibold">{t('extra.colMission')}</th>
-                  <th className="pb-2.5 font-semibold">{t('extra.colProvider')}</th>
+                  <th className="pb-2.5 font-semibold">
+                    {isProvider ? t('admin.roleClient') : t('extra.colProvider')}
+                  </th>
                   <th className="pb-2.5 font-semibold">{t('extra.colState')}</th>
                   <th className="pb-2.5 font-semibold">{t('extra.colAmount')}</th>
                   <th className="pb-2.5 text-right font-semibold" />
@@ -177,7 +260,7 @@ export function DashboardPage() {
                         </td>
                         <td className="py-3.5 pr-3 font-bold">{m.request.title}</td>
                         <td className="py-3.5 pr-3 text-neutral-600 dark:text-neutral-300 whitespace-nowrap">
-                          {m.intervenant.pseudonym}
+                          {isProvider ? m.client.pseudonym : m.intervenant.pseudonym}
                         </td>
                         <td className="py-3.5 pr-3 whitespace-nowrap">
                           <Badge
@@ -206,28 +289,55 @@ export function DashboardPage() {
                         </td>
                       </tr>
                     ))}
-                    {filteredPublishedRequests.map((r) => (
-                      <tr key={`req-${r.id}`}>
-                        <td className="py-3.5 pr-3 whitespace-nowrap">
-                          <Badge tone="neutral">{typeLabel(r.type)}</Badge>
-                        </td>
-                        <td className="py-3.5 pr-3 font-bold">{r.title}</td>
-                        <td className="py-3.5 pr-3 text-neutral-600 dark:text-neutral-300 whitespace-nowrap">
-                          {t('offers.receivedCount', { count: r.offers_count })}
-                        </td>
-                        <td className="py-3.5 pr-3 whitespace-nowrap">
-                          <Badge tone="accent">{t('extra.statusPublished')}</Badge>
-                        </td>
-                        <td className="py-3.5 pr-3">—</td>
-                        <td className="py-3.5 text-right whitespace-nowrap">
-                          <Link to={`/offers/${r.id}`}>
-                            <Button size="sm" variant="outline">
-                              {t('extra.actionCompare')}
-                            </Button>
-                          </Link>
-                        </td>
-                      </tr>
-                    ))}
+                    {filteredPublishedRequests.map((r) => {
+                      const hasPendingOffer =
+                        isProvider &&
+                        myOffers.some((o) => o.request_id === r.id && o.status === 'pending');
+                      return (
+                        <tr key={`req-${r.id}`}>
+                          <td className="py-3.5 pr-3 whitespace-nowrap">
+                            <Badge tone="neutral">{typeLabel(r.type)}</Badge>
+                          </td>
+                          <td className="py-3.5 pr-3 font-bold">{r.title}</td>
+                          <td className="py-3.5 pr-3 text-neutral-600 dark:text-neutral-300 whitespace-nowrap">
+                            {isProvider
+                              ? r.client.pseudonym
+                              : t('offers.receivedCount', { count: r.offers_count })}
+                          </td>
+                          <td className="py-3.5 pr-3 whitespace-nowrap">
+                            <Badge tone="accent">{t('extra.statusPublished')}</Badge>
+                          </td>
+                          <td className="py-3.5 pr-3 whitespace-nowrap">
+                            {isProvider ? formatCurrency(r.budget_max_xof, currency) : '—'}
+                          </td>
+                          <td className="py-3.5 text-right whitespace-nowrap">
+                            <Link
+                              to={
+                                isProvider
+                                  ? hasPendingOffer
+                                    ? '/provider/offers'
+                                    : '/provider/missions'
+                                  : r.offers_count > 0
+                                    ? `/offers/${r.id}`
+                                    : `/requests/${r.id}`
+                              }
+                            >
+                              <Button size="sm" variant="outline">
+                                {isProvider
+                                  ? hasPendingOffer
+                                    ? t('offers.modifyOffer')
+                                    : canProviderBid
+                                      ? t('offers.makeOffer')
+                                      : t('extra.actionView')
+                                  : r.offers_count > 0
+                                    ? t('extra.actionCompare')
+                                    : t('offers.seeMission')}
+                              </Button>
+                            </Link>
+                          </td>
+                        </tr>
+                      );
+                    })}
                   </>
                 )}
               </tbody>
@@ -249,7 +359,7 @@ export function DashboardPage() {
 
               <ul className="space-y-2 text-xs">
                 {miniSteps.map((st, idx) => {
-                  const active = idx <= 1;
+                  const active = idx <= getMiniStepReachedIndex(activeMission);
                   return (
                     <li key={st.key} className="flex items-center gap-2">
                       <CheckCircle2
@@ -265,7 +375,8 @@ export function DashboardPage() {
 
               {activeMission.delivery_code_preview &&
                 user?.role === 'client' &&
-                activeMission.status !== 'confirmed' && (
+                activeMission.status !== 'confirmed' &&
+                activeMission.status !== 'cancelled' && (
                   <div className="rounded-2xl bg-neutral-100 p-3.5 text-center dark:bg-white/5">
                     <p className="text-[11px] font-semibold text-neutral-600 dark:text-neutral-300">
                       {t('missions.deliveryCodeTitle')}

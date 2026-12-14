@@ -57,11 +57,15 @@ export function NotificationsPopover() {
   };
 
   const handleTriggerTest = async () => {
-    if (!pushEnabled) {
-      await subscribe();
+    try {
+      if (!pushEnabled) {
+        await subscribe();
+      }
+      await testNotif.mutateAsync();
+      showToast(t('extra.testNotifSent'), 'success');
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : t('common.retry'), 'error');
     }
-    await testNotif.mutateAsync();
-    showToast(t('extra.testNotifSent'), 'success');
   };
 
   return (
@@ -86,15 +90,16 @@ export function NotificationsPopover() {
         <div
           role="dialog"
           aria-label={t('extra.notifications')}
-          className="absolute right-0 mt-2 w-80 sm:w-96 rounded-2xl border border-black/15 bg-white p-3 shadow-2xl z-40 dark:border-white/15 dark:bg-[#151e18]"
+          className="fixed inset-x-3 top-18 z-40 rounded-2xl border border-black/15 bg-white p-3 shadow-2xl sm:absolute sm:inset-x-auto sm:right-0 sm:top-auto sm:mt-2 sm:w-96 dark:border-white/15 dark:bg-[#151e18]"
         >
           <div className="mb-2 flex items-center justify-between gap-2 border-b border-black/10 pb-2 dark:border-white/10">
             <h2 className="text-sm font-extrabold">{t('extra.notifications')}</h2>
             {unreadCount > 0 && (
               <button
                 type="button"
+                disabled={markAll.isPending}
                 onClick={() => void markAll.mutateAsync()}
-                className="inline-flex items-center gap-1 text-xs font-semibold text-[#f94e06] hover:underline cursor-pointer"
+                className="inline-flex items-center gap-1 text-xs font-semibold text-[#f94e06] hover:underline cursor-pointer disabled:opacity-50"
               >
                 <CheckCheck className="h-3.5 w-3.5" />
                 {t('extra.markAllRead')}

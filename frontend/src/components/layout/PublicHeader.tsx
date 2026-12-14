@@ -6,9 +6,11 @@ import { BrandMark } from '../shared/BrandMark';
 import { Button } from '../ui/Button';
 import { useAppStore } from '../../lib/store';
 import { useInstallPrompt } from '../../hooks/useInstallPrompt';
+import { getHomeRouteForRole } from '../../services/auth';
 
 export function PublicHeader({ showLandingNav = false }: { showLandingNav?: boolean }) {
   const { t } = useTranslation();
+  const currentUser = useAppStore((s) => s.currentUser);
   const theme = useAppStore((s) => s.theme);
   const toggleTheme = useAppStore((s) => s.toggleTheme);
   const language = useAppStore((s) => s.language);
@@ -72,15 +74,23 @@ export function PublicHeader({ showLandingNav = false }: { showLandingNav?: bool
             {theme === 'light' ? <Moon className="h-4 w-4" /> : <Sun className="h-4 w-4" />}
           </button>
 
-          <Link to="/login" className="hidden sm:inline-flex">
-            <Button variant="outline" size="sm">
-              {t('landing.login')}
-            </Button>
-          </Link>
+          {currentUser ? (
+            <Link to={getHomeRouteForRole(currentUser.role)}>
+              <Button size="sm">{t('extra.openMySpace')}</Button>
+            </Link>
+          ) : (
+            <>
+              <Link to="/login" className="hidden sm:inline-flex">
+                <Button variant="outline" size="sm">
+                  {t('landing.login')}
+                </Button>
+              </Link>
 
-          <Link to="/register">
-            <Button size="sm">{t('landing.register')}</Button>
-          </Link>
+              <Link to="/register">
+                <Button size="sm">{t('landing.register')}</Button>
+              </Link>
+            </>
+          )}
         </div>
       </div>
     </header>

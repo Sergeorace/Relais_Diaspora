@@ -9,6 +9,7 @@ declare global {
 }
 
 let echoInstance: Echo<'reverb'> | null = null;
+let echoToken: string | null = null;
 
 /**
  * Initialise Laravel Echo (protocole Pusher / Reverb) lorsque le temps réel serveur est actif.
@@ -17,13 +18,25 @@ export function getRealtimeClient(): Echo<'reverb'> | null {
   if (import.meta.env.VITE_USE_MOCKS === 'true' || typeof window === 'undefined') {
     return null;
   }
-  if (echoInstance) return echoInstance;
+  const currentToken = getAccessToken();
+  if (echoInstance && echoToken === currentToken) return echoInstance;
+  if (echoInstance && echoToken !== currentToken) {
+    echoInstance.disconnect();
+    echoInstance = null;
+  }
 
   try {
     window.Pusher = Pusher;
-    const scheme = import.meta.env.VITE_REVERB_SCHEME || 'http';
-    const port = Number(import.meta.env.VITE_REVERB_PORT || (scheme === 'https' ? 443 : 80));
+    const isHttps = window.location.protocol === 'https:';
+    const scheme = import.meta.env.VITE_REVERB_SCHEME || (isHttps ? 'https' : 'http');
+    const inferredPort = window.location.port
+      ? Number(window.location.port)
+      : scheme === 'https'
+        ? 443
+        : 80;
+    const port = Number(import.meta.env.VITE_REVERB_PORT || inferredPort);
 
+    echoToken = currentToken;
     echoInstance = new Echo({
       broadcaster: 'reverb',
       key: import.meta.env.VITE_REVERB_APP_KEY || 'relais-reverb-key',
@@ -32,6 +45,7 @@ export function getRealtimeClient(): Echo<'reverb'> | null {
       wssPort: port,
       forceTLS: scheme === 'https',
       enabledTransports: ['ws', 'wss'],
+      authEndpoint: '/api/broadcasting/auth',
       auth: {
         headers: {
           Authorization: `Bearer ${getAccessToken() || ''}`,

@@ -72,6 +72,10 @@ class Payment extends Model
         'resolved_by',
         'resolved_at',
         'resolution',
+        'method',
+        'fee_xof',
+        'total_xof',
+        'exchange_rate_note',
     ];
 
     protected $hidden = [
@@ -91,6 +95,8 @@ class Payment extends Model
             'confirmation_code_attempts' => 'integer',
             'disputed_at' => 'datetime',
             'resolved_at' => 'datetime',
+            'fee_xof' => 'integer',
+            'total_xof' => 'integer',
         ];
     }
 

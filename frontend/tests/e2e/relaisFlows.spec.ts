@@ -1,4 +1,12 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
+
+async function loginWithCredentials(page: Page, email: string, password: string) {
+  await page.goto('/login');
+  await expect(page.getByLabel(/^E-mail$/i)).toBeVisible({ timeout: 15_000 });
+  await page.getByLabel(/^E-mail$/i).fill(email);
+  await page.getByLabel(/^Mot de passe$/i).fill(password);
+  await page.getByRole('button', { name: /^Se connecter$/i }).click();
+}
 
 test.describe('Relais Diaspora — Vérification complète inter-pages', () => {
   test('parcours Client : inscription, notifications, demande, offres, mission, appel, chat, paiements, profil', async ({
@@ -115,11 +123,7 @@ test.describe('Relais Diaspora — Vérification complète inter-pages', () => {
   test('parcours Intervenant : missions disponibles, soumission offre, Mes offres, suivi & gains', async ({
     page,
   }) => {
-    await page.goto('/login');
-    await expect(page.getByRole('button', { name: /Intervenant · K\./i })).toBeVisible({
-      timeout: 15_000,
-    });
-    await page.getByRole('button', { name: /Intervenant · K\./i }).click();
+    await loginWithCredentials(page, 'koffi.lome@example.test', 'Relais@2026!');
     await expect(page).toHaveURL(/\/dashboard/);
 
     // 1. Missions disponibles -> Faire une offre
@@ -151,11 +155,7 @@ test.describe('Relais Diaspora — Vérification complète inter-pages', () => {
   test('parcours Modération & Admin : alertes -> restriction utilisateur, litige -> journal, paramètres', async ({
     page,
   }) => {
-    await page.goto('/login');
-    await expect(page.getByRole('button', { name: /^Admin$/i })).toBeVisible({
-      timeout: 15_000,
-    });
-    await page.getByRole('button', { name: /^Admin$/i }).click();
+    await loginWithCredentials(page, 'admin@relais-diaspora.test', 'Admin@2026!');
     await expect(page).toHaveURL(/\/admin/);
 
     // 1. Vue d'ensemble : valider un intervenant en attente (Ama R.)
@@ -177,13 +177,18 @@ test.describe('Relais Diaspora — Vérification complète inter-pages', () => {
     await page.getByRole('button', { name: /Lever la restriction/i }).first().click();
     await expect(page.getByRole('button', { name: /Lever la restriction/i })).toHaveCount(0);
 
-    // 3. Litige #1031 -> Modifier/Supprimer photo preuve -> Décision tracée -> Journal
+    // 3. Litige #1031 -> Modifier/Supprimer photo preuve -> Note + Confirmation -> Journal
     await page.locator('a[href="/moderation/disputes"]').first().click();
     await expect(page.getByText('#1031')).toBeVisible();
     await expect(page.getByText(/^Modifier$/i).first()).toBeVisible();
     await page.getByRole('button', { name: /Supprimer 1/i }).first().click();
     await expect(page.getByRole('button', { name: /Supprimer 1/i })).toHaveCount(0);
+    await page.getByLabel(/Note de décision/i).first().fill('Preuves insuffisantes, remboursement validé.');
     await page.getByRole('button', { name: /Rembourser le client/i }).first().click();
+    const confirmDialog = page.getByRole('dialog');
+    await expect(confirmDialog).toBeVisible();
+    await confirmDialog.getByRole('button', { name: /Rembourser le client/i }).click();
+    await expect(page.getByText(/Dossier clôturé/i).first()).toBeVisible();
 
     await page.locator('a[href="/admin/ledger"]').first().click();
     await expect(page.getByText(/dispute\.refund_to_client/i)).toBeVisible();
@@ -203,11 +208,7 @@ test.describe('Relais Diaspora — Vérification complète inter-pages', () => {
   }) => {
     const context = await browser.newContext({ baseURL, serviceWorkers: 'block' });
     const page = await context.newPage();
-    await page.goto('/login');
-    await expect(page.getByRole('button', { name: /^Admin$/i })).toBeVisible({
-      timeout: 15_000,
-    });
-    await page.getByRole('button', { name: /^Admin$/i }).click();
+    await loginWithCredentials(page, 'admin@relais-diaspora.test', 'Admin@2026!');
     await expect(page).toHaveURL(/\/admin/);
     await expect(page.getByRole('heading', { name: /Vue d’ensemble/i })).toBeVisible();
     await context.close();

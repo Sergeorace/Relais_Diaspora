@@ -1,35 +1,57 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import {
+  Check,
+  CheckCheck,
+  CheckSquare,
+  Clock,
+  Copy,
+  Download,
   ImagePlus,
+  MoreHorizontal,
+  Pencil,
   Phone,
   Send,
   ShieldAlert,
-  Video,
-  Check,
-  CheckCheck,
-  Clock,
-  Download,
-  MoreHorizontal,
-  Pencil,
+  ShieldCheck,
   Trash2,
+  Video,
 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { AppShell } from '../../../components/layout/AppShell';
 import { Card } from '../../../components/ui/Card';
 import { Button } from '../../../components/ui/Button';
+import { ConfirmDialog } from '../../../components/shared/ConfirmDialog';
 import { ContactGuardNotice } from '../../../components/shared/ContactGuardNotice';
 import { compressAndStripExif } from '../../../lib/imageCompression';
-import { formatShortDate, matchesSearch } from '../../../lib/format';
+import { formatShortDate, matchesSearch, sanitizeSafeUrl } from '../../../lib/format';
 import { useAppStore } from '../../../lib/store';
 import { useOfflineQueue } from '../../../hooks/useOfflineQueue';
 import { useMissions } from '../../missions';
+import { MessageBackupModal } from '../components/MessageBackupModal';
 import {
   useDeleteMessageMutation,
   useEditMessageMutation,
   useMissionMessages,
   useSendMessageMutation,
 } from '../api/useMessagingQueries';
+
+function imageExtensionFromUrl(url: string): string {
+  const m = /^data:image\/(png|jpeg|jpg|webp)/i.exec(url);
+  if (!m) return 'jpg';
+  return m[1].toLowerCase() === 'jpeg' ? 'jpg' : m[1].toLowerCase();
+}
+
+function downloadAttachment(url: string, id: number | string) {
+  const safe = sanitizeSafeUrl(url);
+  if (!safe) return;
+  const link = document.createElement('a');
+  link.href = safe;
+  link.download = `photo-${id}.${imageExtensionFromUrl(safe)}`;
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
+}
 
 export function ChatPage() {
   const { missionId: rawId } = useParams();
@@ -41,13 +63,24 @@ export function ChatPage() {
   const { online, queueAction } = useOfflineQueue();
 
   const { data: missions } = useMissions();
-  const activeMissionId = Number(rawId) || missions?.[0]?.id || 1042;
+  const requestedMissionId = Number(rawId) || undefined;
+  const activeMissionId = requestedMissionId ?? missions?.[0]?.id;
   const activeMission = missions?.find((m) => m.id === activeMissionId);
+  const isMissionInaccessible = Boolean(
+    requestedMissionId && missions && !activeMission
+  );
 
-  const { data: messages = [] } = useMissionMessages(activeMissionId);
-  const sendMutation = useSendMessageMutation(activeMissionId);
-  const editMutation = useEditMessageMutation(activeMissionId);
-  const deleteMutation = useDeleteMessageMutation(activeMissionId);
+  const {
+    data: messages = [],
+    isLoading: isMessagesLoading,
+    isError: isMessagesError,
+  } = useMissionMessages(isMissionInaccessible ? undefined : activeMissionId);
+  const canInteractWithMission = Boolean(
+    activeMissionId && !isMissionInaccessible && !isMessagesError
+  );
+  const sendMutation = useSendMessageMutation(activeMissionId ?? 0);
+  const editMutation = useEditMessageMutation(activeMissionId ?? 0);
+  const deleteMutation = useDeleteMessageMutation(activeMissionId ?? 0);
 
   const [draft, setDraft] = useState('');
   const [attachment, setAttachment] = useState<string | null>(null);
@@ -57,11 +90,24 @@ export function ChatPage() {
   const [editingId, setEditingId] = useState<number | string | null>(null);
   const [editDraft, setEditDraft] = useState('');
   const [confirmDeleteId, setConfirmDeleteId] = useState<number | string | null>(null);
+  const [selectionMode, setSelectionMode] = useState(false);
+  const [selectedIds, setSelectedIds] = useState<Array<number | string>>([]);
+  const [batchDeleteOpen, setBatchDeleteOpen] = useState(false);
+  const [batchDeleting, setBatchDeleting] = useState(false);
+  const [backupOpen, setBackupOpen] = useState(false);
   const messagesEndRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView?.({ behavior: 'smooth' });
   }, [messages.length, queuedLocal.length]);
+
+  useEffect(() => {
+    setSelectionMode(false);
+    setSelectedIds([]);
+  }, [activeMissionId]);
+
+  const canViewBackup =
+    user?.role === 'intervenant' || user?.role === 'admin' || user?.role === 'responsable';
 
   const handleImageAttach = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const input = e.target;
@@ -74,7 +120,6 @@ export function ChatPage() {
     } catch (err) {
       showToast(err instanceof Error ? err.message : t('common.retry'), 'error');
     } finally {
-      // Permet de re-sélectionner le même fichier après l'avoir annulé
       input.value = '';
     }
   };
@@ -86,6 +131,7 @@ export function ChatPage() {
 
   const handleSend = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!canInteractWithMission || !activeMissionId) return;
     const trimmed = draft.trim();
     if (!trimmed && !attachment) return;
 
@@ -157,73 +203,226 @@ export function ChatPage() {
     }
   };
 
+  const toggleSelected = (id: number | string) => {
+    setSelectedIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
+  };
+
+  const toggleSelectionMode = () => {
+    setSelectionMode((prev) => !prev);
+    setSelectedIds([]);
+    setMenuId(null);
+    setConfirmDeleteId(null);
+  };
+
   const filteredMissions = (missions ?? []).filter((m) =>
     matchesSearch(
       searchQuery,
       m.reference,
       m.request.title,
+      m.request.public_zone,
+      m.current_zone,
       m.intervenant.pseudonym,
       m.client.pseudonym
     )
   );
-  const visibleMissions = filteredMissions.length > 0 ? filteredMissions : (missions ?? []);
   const filteredMessages = searchQuery
     ? messages.filter((msg) =>
-      matchesSearch(searchQuery, msg.body_filtered, msg.sender.pseudonym, msg.moderation_reason)
-    )
+        matchesSearch(
+          searchQuery,
+          msg.body_filtered,
+          msg.sender.pseudonym,
+          msg.moderation_reason
+        )
+      )
     : messages;
+  const visibleMissions = searchQuery.trim()
+    ? filteredMissions.length > 0
+      ? filteredMissions
+      : filteredMessages.length > 0 && activeMission
+        ? [activeMission]
+        : []
+    : (missions ?? []);
+
+  const selectedMessages = filteredMessages.filter(
+    (msg) => selectedIds.includes(msg.id) && !msg.deleted_at
+  );
+  const selectedWithPhotos = selectedMessages.filter((msg) => Boolean(msg.attachment_url));
+  const deletableSelected = selectedMessages.filter(
+    (msg) => msg.sender.id === user?.id && msg.moderation_action === 'allowed'
+  );
+
+  const handleCopySelected = async () => {
+    if (selectedMessages.length === 0) return;
+    const text = selectedMessages
+      .map((m) => `[${m.sender.pseudonym} · ${formatShortDate(m.created_at)}] ${m.body_filtered}`)
+      .join('\n');
+    try {
+      await navigator.clipboard?.writeText(text);
+    } catch {
+      // Clipboard indisponible dans certains environnements sans HTTPS
+    }
+    showToast(t('extra.copiedToClipboard'), 'success');
+    setSelectionMode(false);
+    setSelectedIds([]);
+  };
+
+  const handleDownloadSelectedPhotos = () => {
+    for (const msg of selectedWithPhotos) {
+      if (msg.attachment_url) {
+        downloadAttachment(msg.attachment_url, msg.id);
+      }
+    }
+    setSelectionMode(false);
+    setSelectedIds([]);
+  };
+
+  const handleBatchDelete = async () => {
+    if (!online) {
+      showToast(t('common.offlineActionQueued'), 'warning');
+      return;
+    }
+    setBatchDeleting(true);
+    try {
+      for (const msg of deletableSelected) {
+        await deleteMutation.mutateAsync(msg.id);
+      }
+      setBatchDeleteOpen(false);
+      setSelectionMode(false);
+      setSelectedIds([]);
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : t('common.retry'), 'error');
+    } finally {
+      setBatchDeleting(false);
+    }
+  };
 
   const peerName = activeMission
     ? user?.role === 'intervenant'
       ? activeMission.client.pseudonym
-      : activeMission.intervenant.pseudonym
-    : 'Intervenant K.';
+      : user?.role === 'responsable' || user?.role === 'admin'
+        ? `${activeMission.client.pseudonym} ↔ ${activeMission.intervenant.pseudonym}`
+        : activeMission.intervenant.pseudonym
+    : '—';
 
   return (
     <AppShell>
       <div className="space-y-4">
-        {/* Mission selector tabs */}
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex flex-wrap gap-2">
-            {visibleMissions.map((m) => (
-              <Button
-                key={m.id}
-                size="sm"
-                variant={m.id === activeMissionId ? 'secondary' : 'outline'}
-                onClick={() => navigate(`/messages/${m.id}`)}
-              >
-                {m.reference} · {m.request.title}
-              </Button>
-            ))}
+            {visibleMissions.length === 0 ? (
+              <span className="text-xs font-semibold text-neutral-500">
+                {t('common.noResults')}
+              </span>
+            ) : (
+              visibleMissions.map((m) => (
+                <Button
+                  key={m.id}
+                  size="sm"
+                  variant={m.id === activeMissionId ? 'secondary' : 'outline'}
+                  onClick={() => navigate(`/messages/${m.id}`)}
+                >
+                  {m.reference} · {m.request.title}
+                </Button>
+              ))
+            )}
           </div>
 
-          <div className="flex gap-2">
-            <Link to={`/call/${activeMissionId}?kind=audio`}>
-              <Button size="sm" variant="outline">
-                <Phone className="h-4 w-4" />
-                {t('missions.callAudioBtn')}
-              </Button>
-            </Link>
-            <Link to={`/call/${activeMissionId}?kind=video`}>
-              <Button size="sm" variant="outline">
-                <Video className="h-4 w-4" />
-                {t('missions.callVideoBtn')}
-              </Button>
-            </Link>
+          <div className="flex flex-wrap gap-2">
+            {canInteractWithMission && activeMissionId && (
+              <>
+                <Link to={`/call/${activeMissionId}?kind=audio`}>
+                  <Button size="sm" variant="outline">
+                    <Phone className="h-4 w-4" />
+                    {t('missions.callAudioBtn')}
+                  </Button>
+                </Link>
+                <Link to={`/call/${activeMissionId}?kind=video`}>
+                  <Button size="sm" variant="outline">
+                    <Video className="h-4 w-4" />
+                    {t('missions.callVideoBtn')}
+                  </Button>
+                </Link>
+              </>
+            )}
           </div>
         </div>
 
         <ContactGuardNotice message={t('messaging.maskNotice')} />
 
         <Card className="flex h-[62vh] flex-col justify-between gap-4">
-          <div className="border-b border-black/10 pb-3 dark:border-white/10">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-black/10 pb-3 dark:border-white/10">
             <h1 className="text-lg font-extrabold">
               {t('messaging.chatWith', { name: peerName })}
             </h1>
+
+            <div className="flex flex-wrap items-center gap-2">
+              <Button
+                size="sm"
+                variant={selectionMode ? 'secondary' : 'outline'}
+                disabled={!canInteractWithMission}
+                onClick={toggleSelectionMode}
+              >
+                <CheckSquare className="h-3.5 w-3.5" />
+                {selectionMode ? t('common.cancel') : t('extra.selectMessages')}
+              </Button>
+
+              {canViewBackup && (
+                <Button
+                  size="sm"
+                  variant="outline"
+                  disabled={!canInteractWithMission}
+                  onClick={() => setBackupOpen(true)}
+                >
+                  <ShieldCheck className="h-3.5 w-3.5 text-[#f94e06]" />
+                  {t('extra.messageBackupBtn')}
+                </Button>
+              )}
+            </div>
           </div>
 
+          {selectionMode && (
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-black/10 bg-black/5 px-3 py-2 text-xs dark:border-white/10 dark:bg-white/5">
+              <span className="font-bold">
+                {t('extra.selectedCount', { count: selectedMessages.length })}
+              </span>
+              <div className="flex flex-wrap gap-2">
+                <Button
+                  size="sm"
+                  variant="outline"
+                  disabled={selectedMessages.length === 0}
+                  onClick={() => void handleCopySelected()}
+                >
+                  <Copy className="h-3.5 w-3.5" />
+                  {t('extra.copySelected')}
+                </Button>
+                {selectedWithPhotos.length > 0 && (
+                  <Button size="sm" variant="outline" onClick={handleDownloadSelectedPhotos}>
+                    <Download className="h-3.5 w-3.5" />
+                    {t('extra.downloadSelectedPhotos', { count: selectedWithPhotos.length })}
+                  </Button>
+                )}
+                {deletableSelected.length > 0 && (
+                  <Button size="sm" variant="danger" onClick={() => setBatchDeleteOpen(true)}>
+                    <Trash2 className="h-3.5 w-3.5" />
+                    {t('extra.deleteSelected', { count: deletableSelected.length })}
+                  </Button>
+                )}
+              </div>
+            </div>
+          )}
+
           <div className="flex-1 space-y-3 overflow-y-auto pr-1">
-            {filteredMessages.length === 0 ? (
+            {!activeMissionId ? (
+              <p className="py-6 text-center text-sm text-neutral-500">
+                {t('messaging.noMissionConversation')}
+              </p>
+            ) : isMissionInaccessible || isMessagesError ? (
+              <p className="py-6 text-center text-sm text-neutral-500">
+                {t('messaging.missionUnavailable')}
+              </p>
+            ) : isMessagesLoading ? (
+              <p className="py-6 text-center text-sm text-neutral-500">{t('common.loading')}</p>
+            ) : filteredMessages.length === 0 ? (
               <p className="py-6 text-center text-sm text-neutral-500">{t('common.noResults')}</p>
             ) : (
               filteredMessages.map((msg) => {
@@ -234,95 +433,113 @@ export function ChatPage() {
                 const canManage = isMine && !isDeleted && !moderated;
                 const isEditing = editingId === msg.id;
                 const isConfirmingDelete = confirmDeleteId === msg.id;
+                const isSelected = selectedIds.includes(msg.id);
 
                 return (
                   <div
                     key={msg.id}
                     className={`flex flex-col ${isMine ? 'items-end' : 'items-start'}`}
                   >
-                    <div
-                      className={`max-w-[82%] rounded-2xl px-3.5 py-2.5 text-sm ${isDeleted
-                          ? 'border border-dashed border-black/20 bg-transparent text-neutral-500 dark:border-white/20'
-                          : moderated
-                            ? 'border border-amber-500/50 bg-amber-50 text-amber-950 dark:bg-amber-950/40 dark:text-amber-100'
-                            : isMine
-                              ? 'bg-[#0b0b0b] text-white dark:bg-[#f94e06]'
-                              : 'bg-[#cce5cf]/60 text-[#0b0b0b] dark:bg-white/10 dark:text-white'
-                        }`}
-                    >
-                      <p className="mb-0.5 text-[11px] font-bold opacity-75">
-                        {msg.sender.pseudonym}
-                      </p>
+                    <div className="flex max-w-[88%] items-start gap-2">
+                      {selectionMode && !isDeleted && (
+                        <input
+                          type="checkbox"
+                          checked={isSelected}
+                          onChange={() => toggleSelected(msg.id)}
+                          aria-label={`${t('extra.selectMessages')} ${msg.id}`}
+                          className="mt-3 h-4 w-4 shrink-0 cursor-pointer accent-[#f94e06]"
+                        />
+                      )}
 
-                      {isDeleted ? (
-                        <p className="italic">
-                          {t('messaging.deleted', { defaultValue: 'Message supprimé' })}
+                      <div
+                        className={`rounded-2xl px-3.5 py-2.5 text-sm ${
+                          isDeleted
+                            ? 'border border-dashed border-black/20 bg-transparent text-neutral-500 dark:border-white/20'
+                            : moderated
+                              ? 'border border-amber-500/50 bg-amber-50 text-amber-950 dark:bg-amber-950/40 dark:text-amber-100'
+                              : isMine
+                                ? 'bg-[#0b0b0b] text-white dark:bg-[#f94e06]'
+                                : 'bg-[#cce5cf]/60 text-[#0b0b0b] dark:bg-white/10 dark:text-white'
+                        } ${isSelected ? 'ring-2 ring-[#f94e06]' : ''}`}
+                      >
+                        <p className="mb-0.5 text-[11px] font-bold opacity-75">
+                          {msg.sender.pseudonym}
                         </p>
-                      ) : isEditing ? (
-                        <div className="space-y-2">
-                          <input
-                            type="text"
-                            value={editDraft}
-                            onChange={(e) => setEditDraft(e.target.value)}
-                            onKeyDown={(e) => {
-                              if (e.key === 'Enter') {
-                                e.preventDefault();
-                                void saveEdit(msg.id);
-                              }
-                              if (e.key === 'Escape') cancelEdit();
-                            }}
-                            autoFocus
-                            aria-label={t('messaging.edit', { defaultValue: 'Modifier' })}
-                            className="w-full rounded-lg border border-black/15 bg-white px-2.5 py-1.5 text-sm text-[#0b0b0b]"
-                          />
-                          <div className="flex gap-2">
-                            <button
-                              type="button"
-                              onClick={() => void saveEdit(msg.id)}
-                              disabled={editMutation.isPending || !editDraft.trim()}
-                              className="rounded-lg bg-[#f94e06] px-2.5 py-1 text-xs font-bold text-white disabled:opacity-60 cursor-pointer"
-                            >
-                              {t('common.save', { defaultValue: 'Enregistrer' })}
-                            </button>
-                            <button
-                              type="button"
-                              onClick={cancelEdit}
-                              className="rounded-lg border border-white/40 px-2.5 py-1 text-xs font-semibold cursor-pointer"
-                            >
-                              {t('common.cancel')}
-                            </button>
+
+                        {isDeleted ? (
+                          <p className="italic">
+                            {t('messaging.deleted', { defaultValue: 'Message supprimé' })}
+                          </p>
+                        ) : isEditing ? (
+                          <div className="space-y-2">
+                            <input
+                              type="text"
+                              value={editDraft}
+                              onChange={(e) => setEditDraft(e.target.value)}
+                              onKeyDown={(e) => {
+                                if (e.key === 'Enter') {
+                                  e.preventDefault();
+                                  void saveEdit(msg.id);
+                                }
+                                if (e.key === 'Escape') cancelEdit();
+                              }}
+                              autoFocus
+                              aria-label={t('messaging.edit', { defaultValue: 'Modifier' })}
+                              className="w-full rounded-lg border border-black/15 bg-white px-2.5 py-1.5 text-sm text-[#0b0b0b]"
+                            />
+                            <div className="flex gap-2">
+                              <button
+                                type="button"
+                                onClick={() => void saveEdit(msg.id)}
+                                disabled={editMutation.isPending || !editDraft.trim()}
+                                className="cursor-pointer rounded-lg bg-[#f94e06] px-2.5 py-1 text-xs font-bold text-white disabled:opacity-60"
+                              >
+                                {t('common.save', { defaultValue: 'Enregistrer' })}
+                              </button>
+                              <button
+                                type="button"
+                                onClick={cancelEdit}
+                                className="cursor-pointer rounded-lg border border-white/40 px-2.5 py-1 text-xs font-semibold"
+                              >
+                                {t('common.cancel')}
+                              </button>
+                            </div>
                           </div>
-                        </div>
-                      ) : (
-                        <p className="whitespace-pre-wrap break-words">{msg.body_filtered}</p>
-                      )}
+                        ) : (
+                          <p className="whitespace-pre-wrap break-words">{msg.body_filtered}</p>
+                        )}
 
-                      {moderated && !isDeleted && (
-                        <p className="mt-1.5 flex items-center gap-1 text-[11px] font-semibold text-amber-800 dark:text-amber-300">
-                          <ShieldAlert className="h-3.5 w-3.5 shrink-0" />
-                          <span>{msg.moderation_reason ?? t('messaging.blockedReason')}</span>
-                        </p>
-                      )}
+                        {moderated && !isDeleted && (
+                          <p className="mt-1.5 flex items-center gap-1 text-[11px] font-semibold text-amber-800 dark:text-amber-300">
+                            <ShieldAlert className="h-3.5 w-3.5 shrink-0" />
+                            <span>{msg.moderation_reason ?? t('messaging.blockedReason')}</span>
+                          </p>
+                        )}
 
-                      {msg.attachment_url && !isDeleted && (
-                        <div className="mt-2 space-y-1.5">
-                          <img
-                            src={msg.attachment_url}
-                            alt={msg.sender.pseudonym}
-                            className="max-h-40 rounded-lg object-cover"
-                          />
-                          <a
-                            href={msg.attachment_url}
-                            download={`photo-${msg.id}.jpg`}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="inline-flex items-center gap-1 text-[11px] font-semibold underline underline-offset-2"
-                          >
-                            <Download className="h-3.5 w-3.5" />
-                            {t('messaging.download', { defaultValue: 'Télécharger' })}
-                          </a>
-                        </div>
-                      )}
+                        {(() => {
+                          const safeAttachment = sanitizeSafeUrl(msg.attachment_url);
+                          if (!safeAttachment || isDeleted) return null;
+                          return (
+                            <div className="mt-2 space-y-1.5">
+                              <img
+                                src={safeAttachment}
+                                alt={msg.sender.pseudonym}
+                                className="max-h-40 rounded-lg object-cover"
+                              />
+                              <a
+                                href={safeAttachment}
+                                download={`photo-${msg.id}.${imageExtensionFromUrl(safeAttachment)}`}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="inline-flex items-center gap-1 text-[11px] font-semibold underline underline-offset-2"
+                              >
+                                <Download className="h-3.5 w-3.5" />
+                                {t('messaging.download', { defaultValue: 'Télécharger' })}
+                              </a>
+                            </div>
+                          );
+                        })()}
+                      </div>
                     </div>
 
                     <span className="mt-1 inline-flex items-center gap-1.5 text-[10px] text-neutral-500">
@@ -337,41 +554,45 @@ export function ChatPage() {
                         ) : (
                           <Check className="h-3 w-3" />
                         ))}
-                      {canManage && !isEditing && !isConfirmingDelete && (
+                      {!selectionMode && canManage && !isEditing && !isConfirmingDelete && (
                         <button
                           type="button"
                           onClick={() => setMenuId(menuId === msg.id ? null : msg.id)}
                           aria-label={t('messaging.options', { defaultValue: 'Options' })}
-                          className="rounded-md p-0.5 hover:bg-black/10 dark:hover:bg-white/10 cursor-pointer"
+                          className="cursor-pointer rounded-md p-0.5 hover:bg-black/10 dark:hover:bg-white/10"
                         >
                           <MoreHorizontal className="h-3.5 w-3.5" />
                         </button>
                       )}
                     </span>
 
-                    {canManage && menuId === msg.id && !isEditing && !isConfirmingDelete && (
-                      <div className="mt-1 flex gap-1.5">
-                        <button
-                          type="button"
-                          onClick={() => startEdit(msg.id, msg.body_filtered)}
-                          className="inline-flex items-center gap-1 rounded-lg border border-black/15 px-2 py-1 text-[11px] font-semibold hover:border-[#f94e06] dark:border-white/15 cursor-pointer"
-                        >
-                          <Pencil className="h-3 w-3" />
-                          {t('messaging.edit', { defaultValue: 'Modifier' })}
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setMenuId(null);
-                            setConfirmDeleteId(msg.id);
-                          }}
-                          className="inline-flex items-center gap-1 rounded-lg border border-black/15 px-2 py-1 text-[11px] font-semibold text-red-700 hover:border-red-600 dark:border-white/15 cursor-pointer"
-                        >
-                          <Trash2 className="h-3 w-3" />
-                          {t('messaging.delete', { defaultValue: 'Supprimer' })}
-                        </button>
-                      </div>
-                    )}
+                    {!selectionMode &&
+                      canManage &&
+                      menuId === msg.id &&
+                      !isEditing &&
+                      !isConfirmingDelete && (
+                        <div className="mt-1 flex gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => startEdit(msg.id, msg.body_filtered)}
+                            className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-black/15 px-2 py-1 text-[11px] font-semibold hover:border-[#f94e06] dark:border-white/15"
+                          >
+                            <Pencil className="h-3 w-3" />
+                            {t('messaging.edit', { defaultValue: 'Modifier' })}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setMenuId(null);
+                              setConfirmDeleteId(msg.id);
+                            }}
+                            className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-black/15 px-2 py-1 text-[11px] font-semibold text-red-700 hover:border-red-600 dark:border-white/15"
+                          >
+                            <Trash2 className="h-3 w-3" />
+                            {t('messaging.delete', { defaultValue: 'Supprimer' })}
+                          </button>
+                        </div>
+                      )}
 
                     {isConfirmingDelete && (
                       <div className="mt-1 flex items-center gap-2 text-[11px]">
@@ -384,14 +605,14 @@ export function ChatPage() {
                           type="button"
                           onClick={() => void confirmDelete(msg.id)}
                           disabled={deleteMutation.isPending}
-                          className="rounded-lg bg-red-600 px-2 py-1 font-bold text-white disabled:opacity-60 cursor-pointer"
+                          className="cursor-pointer rounded-lg bg-red-600 px-2 py-1 font-bold text-white disabled:opacity-60"
                         >
                           {t('common.yes', { defaultValue: 'Oui' })}
                         </button>
                         <button
                           type="button"
                           onClick={() => setConfirmDeleteId(null)}
-                          className="rounded-lg border border-black/15 px-2 py-1 font-semibold dark:border-white/15 cursor-pointer"
+                          className="cursor-pointer rounded-lg border border-black/15 px-2 py-1 font-semibold dark:border-white/15"
                         >
                           {t('common.no', { defaultValue: 'Non' })}
                         </button>
@@ -436,7 +657,7 @@ export function ChatPage() {
                 <button
                   type="button"
                   onClick={clearAttachment}
-                  className="text-xs font-semibold text-red-700 cursor-pointer"
+                  className="cursor-pointer text-xs font-semibold text-red-700"
                 >
                   {t('common.cancel')}
                 </button>
@@ -444,11 +665,18 @@ export function ChatPage() {
             )}
 
             <div className="flex items-center gap-2">
-              <label className="inline-flex cursor-pointer items-center justify-center rounded-xl border border-black/15 p-2.5 hover:border-[#f94e06] dark:border-white/15">
+              <label
+                className={`inline-flex items-center justify-center rounded-xl border border-black/15 p-2.5 dark:border-white/15 ${
+                  canInteractWithMission
+                    ? 'cursor-pointer hover:border-[#f94e06]'
+                    : 'cursor-not-allowed opacity-50'
+                }`}
+              >
                 <ImagePlus className="h-4 w-4 text-[#f94e06]" />
                 <input
                   type="file"
                   accept="image/jpeg,image/png,image/webp"
+                  disabled={!canInteractWithMission}
                   className="sr-only"
                   onChange={handleImageAttach}
                 />
@@ -457,13 +685,18 @@ export function ChatPage() {
               <input
                 type="text"
                 value={draft}
+                disabled={!canInteractWithMission}
                 onChange={(e) => setDraft(e.target.value)}
                 placeholder={t('messaging.placeholder')}
                 aria-label={t('messaging.placeholder')}
-                className="flex-1 rounded-xl border border-black/15 bg-white px-3.5 py-2.5 text-sm text-[#0b0b0b] dark:border-white/15 dark:bg-[#0c120e] dark:text-white"
+                className="flex-1 rounded-xl border border-black/15 bg-white px-3.5 py-2.5 text-sm text-[#0b0b0b] disabled:opacity-60 dark:border-white/15 dark:bg-[#0c120e] dark:text-white"
               />
 
-              <Button type="submit" loading={sendMutation.isPending}>
+              <Button
+                type="submit"
+                disabled={!canInteractWithMission}
+                loading={sendMutation.isPending}
+              >
                 <Send className="h-4 w-4" />
                 <span className="hidden sm:inline">{t('messaging.send')}</span>
               </Button>
@@ -471,6 +704,26 @@ export function ChatPage() {
           </form>
         </Card>
       </div>
+
+      <ConfirmDialog
+        open={batchDeleteOpen}
+        title={t('extra.batchDeleteTitle')}
+        description={t('extra.batchDeleteDesc', { count: deletableSelected.length })}
+        confirmLabel={t('extra.deleteSelected', { count: deletableSelected.length })}
+        danger
+        loading={batchDeleting}
+        onCancel={() => setBatchDeleteOpen(false)}
+        onConfirm={() => void handleBatchDelete()}
+      />
+
+      <MessageBackupModal
+        open={backupOpen}
+        onClose={() => setBackupOpen(false)}
+        missionId={activeMissionId}
+        missionReference={
+          activeMission?.reference ?? (activeMissionId ? `#${activeMissionId}` : '—')
+        }
+      />
     </AppShell>
   );
 }

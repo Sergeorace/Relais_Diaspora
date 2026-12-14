@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Casts\SafeEncrypted;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -40,6 +41,12 @@ class ServiceRequest extends Model
         'house_period_end',
         'construction_location',
         'status',
+        'reference',
+        'public_zone',
+        'budget_max_xof',
+        'deadline_at',
+        'details',
+        'photos',
     ];
 
     /**
@@ -54,11 +61,16 @@ class ServiceRequest extends Model
     protected function casts(): array
     {
         return [
+            'house_address' => SafeEncrypted::class,
             'budget_plafond' => 'integer',
             'course_deadline' => 'datetime',
             'service_appointment' => 'datetime',
             'house_period_start' => 'date',
             'house_period_end' => 'date',
+            'budget_max_xof' => 'integer',
+            'deadline_at' => 'datetime',
+            'details' => 'array',
+            'photos' => 'array',
         ];
     }
 
